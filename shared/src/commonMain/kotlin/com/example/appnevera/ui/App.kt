@@ -1,0 +1,287 @@
+package com.example.appnevera.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.appnevera.data.CompraRepositoryEnMemoria
+import com.example.appnevera.data.InventarioRepositoryEnMemoria
+import com.example.appnevera.data.remote.OpenFoodFactsApi
+import com.example.appnevera.data.supabase.CompraRepositorySupabase
+import com.example.appnevera.data.supabase.InventarioRepositorySupabase
+import com.example.appnevera.data.supabase.SupabaseConfig
+import com.example.appnevera.data.supabase.crearSupabaseClient
+import com.example.appnevera.domain.model.fechaDeHoy
+import com.example.appnevera.presentation.InventarioViewModel
+import com.example.appnevera.presentation.alimentosDemo
+import com.example.appnevera.presentation.compraDemo
+import kotlinx.coroutines.delay
+
+private enum class Pantalla { INICIO, INVENTARIO, ESCANER }
+
+/**
+ * Punto de entrada de la UI compartida. Lo llaman MainActivity (Android) y el ViewController (iOS).
+ *
+ * @param config conexión a Supabase. Si es null la app funciona en modo demostración,
+ * con datos de ejemplo que no se guardan.
+ */
+@Composable
+fun App(config: SupabaseConfig? = null) {
+    NeveraTheme {
+        val viewModel = viewModel {
+            val remoto = OpenFoodFactsApi()
+            if (config != null) {
+                val cliente = crearSupabaseClient(config)
+                InventarioViewModel(
+                    repositorio = InventarioRepositorySupabase(cliente),
+                    remoto = remoto,
+                    compras = CompraRepositorySupabase(cliente),
+                )
+            } else {
+                InventarioViewModel(
+                    repositorio = InventarioRepositoryEnMemoria(alimentosDemo(fechaDeHoy())),
+                    remoto = remoto,
+                    compras = CompraRepositoryEnMemoria(compraDemo()),
+                    mensajeInicial = "Modo demostración: configura Supabase para guardar tus datos",
+                )
+            }
+        }
+        NeveraApp(viewModel)
+    }
+}
+
+@Composable
+private fun NeveraApp(viewModel: InventarioViewModel) {
+    val c = Nevera.colores
+    val estado by viewModel.uiState.collectAsState()
+    var pantalla by remember { mutableStateOf(Pantalla.INICIO) }
+
+    Surface(color = c.bg, contentColor = c.ink, modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
+                    if (estado.cargando) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                            color = c.brand,
+                            trackColor = c.soft,
+                        )
+                    }
+                    when (pantalla) {
+                        Pantalla.INVENTARIO -> InventarioScreen(
+                            estado = estado,
+                            onConsumir = viewModel::consumir,
+                        )
+                        Pantalla.INICIO, Pantalla.ESCANER -> DashboardScreen(
+                            estado = estado,
+                            onVerTodo = { pantalla = Pantalla.INVENTARIO },
+                            onAlternarCompra = viewModel::alternarCompra,
+                            onQuitarCompra = viewModel::quitarDeCompra,
+                            onVaciarComprados = viewModel::vaciarComprados,
+                        )
+                    }
+                    // Dentro del área de contenido: queda siempre encima de la barra, crezca lo que crezca el texto
+                    BotonEscanear(
+                        onClick = { pantalla = Pantalla.ESCANER },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    )
+                }
+                BarraNavegacion(
+                    inicioActivo = pantalla != Pantalla.INVENTARIO,
+                    onInicio = { pantalla = Pantalla.INICIO },
+                    onInventario = { pantalla = Pantalla.INVENTARIO },
+                )
+            }
+
+            if (pantalla == Pantalla.ESCANER) {
+                EscanerScreen(
+                    borrador = estado.borrador,
+                    ticket = estado.ticket,
+                    hoy = estado.hoy,
+                    onCerrar = {
+                        viewModel.descartarBorrador()
+                        viewModel.descartarTicket()
+                        pantalla = Pantalla.INICIO
+                    },
+                    onCodigoDetectado = viewModel::escanearCodigo,
+                    onAnadirBorrador = { cantidad, dias ->
+                        viewModel.confirmarBorrador(cantidad, dias)
+                        pantalla = Pantalla.INVENTARIO
+                    },
+                    onTicketLeyendo = viewModel::ticketLeyendo,
+                    onTicketLeido = viewModel::procesarTicket,
+                    onDescartarTicket = viewModel::descartarTicket,
+                    onAnadirTicket = { alimentos ->
+                        viewModel.anadirAlimentos(alimentos)
+                        pantalla = Pantalla.INVENTARIO
+                    },
+                )
+            }
+
+            AvisoSuperior(
+                mensaje = estado.mensaje,
+                onOcultar = viewModel::mensajeMostrado,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarraNavegacion(
+    inicioActivo: Boolean,
+    onInicio: () -> Unit,
+    onInventario: () -> Unit,
+) {
+    val c = Nevera.colores
+    Column(Modifier.fillMaxWidth().background(c.surface)) {
+        HorizontalDivider(color = c.line)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+        ) {
+            ItemNavegacion("Inicio", inicioActivo, onInicio, Modifier.weight(1f)) { color ->
+                Icon(Icons.Filled.Home, null, tint = color, modifier = Modifier.size(22.dp))
+            }
+            ItemNavegacion("Inventario", !inicioActivo, onInventario, Modifier.weight(1f)) { color ->
+                IconoDibujado(Icono.NEVERA, color, tamano = 22.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemNavegacion(
+    texto: String,
+    activo: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icono: @Composable (Color) -> Unit,
+) {
+    val c = Nevera.colores
+    val color = if (activo) c.brand else c.muted
+    Column(
+        modifier = modifier.clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(min = 56.dp)
+                .heightIn(min = 32.dp)
+                .clip(CircleShape)
+                .background(if (activo) c.soft else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            icono(color)
+        }
+        Text(texto, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@Composable
+private fun BotonEscanear(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Nevera.colores
+    Row(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .shadow(10.dp, CircleShape, ambientColor = c.brand, spotColor = c.brand)
+            .clip(CircleShape)
+            .background(c.brand)
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, end = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconoDibujado(Icono.ESCANER, c.brandInk)
+        Spacer(Modifier.width(10.dp))
+        Text("Escanear alimento", color = c.brandInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+    }
+}
+
+/** Aviso oscuro en la parte superior, como el "toast" del prototipo. */
+@Composable
+private fun AvisoSuperior(
+    mensaje: String?,
+    onOcultar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Nevera.colores
+    var ultimo by remember { mutableStateOf("") }
+    if (mensaje != null) ultimo = mensaje
+
+    LaunchedEffect(mensaje) {
+        if (mensaje != null) {
+            delay(2_600)
+            onOcultar()
+        }
+    }
+
+    AnimatedVisibility(
+        visible = mensaje != null,
+        modifier = modifier,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Row(
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .background(c.ink)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(20.dp).clip(CircleShape).background(c.mint),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.Check, null, tint = Color(0xFF10281C), modifier = Modifier.size(13.dp))
+            }
+            Text(ultimo, color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

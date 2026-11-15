@@ -1,0 +1,79 @@
+package com.example.appnevera.domain.caducidad
+
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+
+/**
+ * Busca en el texto leído de un envase la fecha de caducidad / consumo preferente.
+ * Soporta dd/mm/aaaa, dd.mm.aa, mm/aaaa (último día del mes) y "15 NOV 2026" / "NOV 2026".
+ * Si hay varias fechas (p. ej. envasado y caducidad) prefiere las que van junto a CAD/EXP/BBE…
+ * y, entre las candidatas, la más tardía.
+ */
+object ParserFechaCaducidad {
+
+    private val CLAVES = Regex("""CAD|EXP|BBE|BEST|BEFORE|USE BY|CONSUM|PREFERENTE|VALIDO|VENC""")
+
+    private val COMPLETA = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})\b""")
+    private val MES_ANIO = Regex("""\b(\d{1,2})[/\-](\d{4}|\d{2})\b""")
+    private val MES_TEXTO = Regex(
+        """(?:\b(\d{1,2})\s*[-/. ]?\s*)?(ENE|JAN|FEB|MAR|ABR|APR|MAY|JUN|JUL|AGO|AUG|SEP|SET|OCT|NOV|DIC|DEC)[A-Z]*\.?\s*[-/. ]?\s*(\d{4}|\d{2})\b""",
+    )
+    private val MESES = listOf(
+        "ENE" to 1, "JAN" to 1, "FEB" to 2, "MAR" to 3, "ABR" to 4, "APR" to 4, "MAY" to 5,
+        "JUN" to 6, "JUL" to 7, "AGO" to 8, "AUG" to 8, "SEP" to 9, "SET" to 9, "OCT" to 10,
+        "NOV" to 11, "DIC" to 12, "DEC" to 12,
+    ).toMap()
+
+    fun buscar(filas: List<String>, hoy: LocalDate): LocalDate? {
+        val conClave = mutableListOf<LocalDate>()
+        val resto = mutableListOf<LocalDate>()
+        filas.forEachIndexed { i, fila ->
+            val texto = fila.uppercase()
+            val anterior = filas.getOrNull(i - 1)?.uppercase().orEmpty()
+            val esClave = CLAVES.containsMatchIn(texto) || CLAVES.containsMatchIn(anterior)
+            val destino = if (esClave) conClave else resto
+            destino += fechasDe(texto)
+        }
+        val validas = { l: List<LocalDate> -> l.filter { it.year in 2000..(hoy.year + 10) } }
+        return validas(conClave).maxOrNull() ?: validas(resto).maxOrNull()
+    }
+
+    private fun fechasDe(linea: String): List<LocalDate> {
+        val fechas = mutableListOf<LocalDate>()
+        var texto = linea
+
+        for (m in COMPLETA.findAll(texto)) {
+            val (d, mes, a) = m.destructured
+            fecha(anio(a), mes.toInt(), d.toInt())?.let { fechas += it }
+        }
+        texto = COMPLETA.replace(texto, " ")
+
+        for (m in MES_TEXTO.findAll(texto)) {
+            val (d, nombre, a) = m.destructured
+            val mes = MESES[nombre] ?: continue
+            val f = if (d.isEmpty()) finDeMes(anio(a), mes) else fecha(anio(a), mes, d.toInt())
+            f?.let { fechas += it }
+        }
+        texto = MES_TEXTO.replace(texto, " ")
+
+        for (m in MES_ANIO.findAll(texto)) {
+            val (mes, a) = m.destructured
+            finDeMes(anio(a), mes.toInt())?.let { fechas += it }
+        }
+        return fechas
+    }
+
+    private fun anio(texto: String): Int = texto.toInt().let { if (it < 100) 2000 + it else it }
+
+    private fun fecha(anio: Int, mes: Int, dia: Int): LocalDate? =
+        try {
+            LocalDate(anio, mes, dia)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+    private fun finDeMes(anio: Int, mes: Int): LocalDate? =
+        fecha(anio, mes, 1)?.plus(DatePeriod(months = 1))?.minus(DatePeriod(days = 1))
+}

@@ -1,0 +1,15 @@
+*.iml
+.gradle/
+.kotlin/
+build/
+.idea/
+.claude/
+captures/
+.externalNativeBuild
+.cxx
+.DS_Store
+local.properties
+secrets.properties
+xcuserdata/
+*.xcuserstate
+app/google-services.json

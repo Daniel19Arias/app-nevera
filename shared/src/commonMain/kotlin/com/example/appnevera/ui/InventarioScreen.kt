@@ -1,0 +1,263 @@
+package com.example.appnevera.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.diasRestantes
+import com.example.appnevera.presentation.InventarioUiState
+
+@Composable
+fun InventarioScreen(
+    estado: InventarioUiState,
+    onConsumir: (id: String, reponer: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Nevera.colores
+    var filtro by remember { mutableStateOf<Categoria?>(null) }
+    var abierto by remember { mutableStateOf<String?>(null) }
+
+    val grupos = remember(estado.alimentos) {
+        estado.alimentos
+            .groupBy { it.categoria }
+            .map { (categoria, lista) -> categoria to lista.sortedBy { it.fechaCaducidad } }
+            .sortedBy { (_, lista) -> lista.first().fechaCaducidad }
+    }
+    val filtroActivo = filtro?.takeIf { f -> grupos.any { it.first == f } }
+    val visibles = if (filtroActivo == null) grupos else grupos.filter { it.first == filtroActivo }
+
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = 160.dp),
+    ) {
+        item {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text(
+                    text = "Inventario",
+                    color = c.ink,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = "${estado.alimentos.size} productos · ordenados por caducidad",
+                    color = c.muted,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Chip("Todos", seleccionado = filtroActivo == null) { filtro = null }
+                grupos.forEach { (categoria, _) ->
+                    Chip(categoria.etiqueta, seleccionado = filtroActivo == categoria) { filtro = categoria }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
+        if (estado.alimentos.isEmpty()) {
+            item {
+                Text(
+                    text = "Tu nevera está vacía.\nPulsa «Escanear alimento» para añadir productos.",
+                    color = c.muted,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 32.dp),
+                )
+            }
+        }
+
+        items(visibles, key = { it.first.name }) { (categoria, lista) ->
+            Column(Modifier.padding(bottom = 24.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(categoria.etiqueta, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${lista.size}",
+                            color = c.muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                    Row {
+                        Text("Primero: ", color = c.muted, fontSize = 12.sp)
+                        Text(
+                            text = etiquetaDias(lista.first().diasRestantes(estado.hoy)),
+                            color = c.ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().tarjeta()) {
+                    lista.forEachIndexed { indice, alimento ->
+                        if (indice > 0) HorizontalDivider(color = c.line)
+                        FilaAlimento(
+                            alimento = alimento,
+                            estado = estado,
+                            abierto = abierto == alimento.id,
+                            onClick = { abierto = if (abierto == alimento.id) null else alimento.id },
+                            onConsumir = { reponer ->
+                                abierto = null
+                                onConsumir(alimento.id, reponer)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(texto: String, seleccionado: Boolean, onClick: () -> Unit) {
+    val c = Nevera.colores
+    Text(
+        text = texto,
+        color = if (seleccionado) c.brandInk else c.ink,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (seleccionado) c.brand else c.surface)
+            .border(1.dp, if (seleccionado) c.brand else c.line, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun FilaAlimento(
+    alimento: Alimento,
+    estado: InventarioUiState,
+    abierto: Boolean,
+    onClick: () -> Unit,
+    onConsumir: (reponer: Boolean) -> Unit,
+) {
+    val c = Nevera.colores
+    val dias = alimento.diasRestantes(estado.hoy)
+
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TileAlimento(alimento)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = alimento.nombre,
+                    color = c.ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${alimento.cantidad} · ${fechaCorta(alimento.fechaCaducidad)}" + if (alimento.sinGluten) " · Sin gluten" else "",
+                    color = c.muted,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            BadgeDias(dias)
+        }
+
+        AnimatedVisibility(visible = abierto) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.surface2)
+                    .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BotonAccion(
+                    texto = "Consumido",
+                    colorTexto = c.brandInk,
+                    fondo = c.brand,
+                    borde = null,
+                    modifier = Modifier.weight(1f),
+                ) { onConsumir(true) }
+                BotonAccion(
+                    texto = "Tirar",
+                    colorTexto = c.danger,
+                    fondo = c.surface,
+                    borde = c.line,
+                    modifier = Modifier.weight(1f),
+                ) { onConsumir(false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotonAccion(
+    texto: String,
+    colorTexto: androidx.compose.ui.graphics.Color,
+    fondo: androidx.compose.ui.graphics.Color,
+    borde: androidx.compose.ui.graphics.Color?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val forma = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .clip(forma)
+            .background(fondo)
+            .then(if (borde != null) Modifier.border(1.dp, borde, forma) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(texto, color = colorTexto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

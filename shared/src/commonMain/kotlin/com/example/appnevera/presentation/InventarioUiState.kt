@@ -1,0 +1,23 @@
+package com.example.appnevera.presentation
+
+import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.ItemCompra
+import com.example.appnevera.domain.model.UMBRAL_PROXIMO_DIAS
+import com.example.appnevera.domain.model.diasRestantes
+import kotlinx.datetime.LocalDate
+
+data class InventarioUiState(
+    /** Todos los alimentos, ordenados por fecha de caducidad más próxima. */
+    val alimentos: List<Alimento> = emptyList(),
+    val compra: List<ItemCompra> = emptyList(),
+    val borrador: Borrador = Borrador.Ninguno,
+    val ticket: EstadoTicket = EstadoTicket.Ninguno,
+    val cargando: Boolean = false,
+    /** Mensaje puntual para mostrar al usuario (éxito o error). */
+    val mensaje: String? = null,
+    val hoy: LocalDate,
+) {
+    /** Alimentos caducados o que caducan en los próximos [UMBRAL_PROXIMO_DIAS] días. */
+    val proximosACaducar: List<Alimento>
+        get() = alimentos.filter { it.diasRestantes(hoy) <= UMBRAL_PROXIMO_DIAS }
+}

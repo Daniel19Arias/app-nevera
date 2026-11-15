@@ -1,0 +1,44 @@
+package com.example.appnevera
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import com.example.appnevera.data.supabase.SupabaseConfig
+import com.example.appnevera.ui.App
+import com.google.firebase.messaging.FirebaseMessaging
+
+class MainActivity : ComponentActivity() {
+
+    private val pedirPermisoNotificaciones =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            pedirPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        Log.d("FCM_TOKEN", "pidiendo token; urlVacia=" + BuildConfig.SUPABASE_URL.isBlank())
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener {
+                Log.d("FCM_TOKEN", "token obtenido")
+                guardarToken(it)
+            }
+            .addOnFailureListener { Log.w("FCM_TOKEN", "no se pudo obtener token", it) }
+
+        // Vacío si no has rellenado secrets.properties: entonces la app va en modo demostración.
+        val config = SupabaseConfig.desdeCampos(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)
+
+        setContent {
+            App(config)
+        }
+    }
+
+}
