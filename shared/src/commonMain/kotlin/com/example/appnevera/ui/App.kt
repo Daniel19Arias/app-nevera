@@ -182,8 +182,8 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                     onTicketLeyendo = viewModel::ticketLeyendo,
                     onTicketLeido = viewModel::procesarTicket,
                     onDescartarTicket = viewModel::descartarTicket,
-                    onAnadirTicket = { alimentos, totalGastado ->
-                        viewModel.anadirAlimentos(alimentos, totalGastado)
+                    onAnadirTicket = { alimentos, totalGastado, lineas ->
+                        viewModel.anadirAlimentos(alimentos, totalGastado, lineas)
                         pantalla = Pantalla.INVENTARIO
                     },
                 )

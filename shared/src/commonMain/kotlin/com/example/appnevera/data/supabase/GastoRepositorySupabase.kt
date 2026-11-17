@@ -1,6 +1,7 @@
 package com.example.appnevera.data.supabase
 
 import com.example.appnevera.domain.model.Gasto
+import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.repository.GastoRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -24,6 +25,15 @@ internal data class GastoDto(
     val id: String,
     val fecha: LocalDate,
     val total: Double,
+)
+
+/** Fila de la tabla `compras_lineas`. */
+@Serializable
+internal data class LineaCompraDto(
+    val fecha: LocalDate,
+    val nombre: String,
+    val unidades: Int,
+    val importe: Double,
 )
 
 /** Gastos guardados en la tabla `gastos` de Supabase (solo ve los del usuario con sesión, por RLS). */
@@ -50,6 +60,15 @@ class GastoRepositorySupabase(
             setBody(GastoDto(gasto.id, gasto.fecha, gasto.total))
         }
         items.update { it + gasto }
+    }
+
+    override suspend fun anadirLineas(lineas: List<LineaCompra>) {
+        if (lineas.isEmpty()) return
+        client.post("compras_lineas") {
+            header("Prefer", "return=minimal")
+            contentType(ContentType.Application.Json)
+            setBody(lineas.map { LineaCompraDto(it.fecha, it.nombre, it.unidades, it.importe) })
+        }
     }
 
     override suspend fun eliminar(id: String) {

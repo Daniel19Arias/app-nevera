@@ -6,6 +6,7 @@ import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Gasto
+import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.model.fechaDeHoy
 import com.example.appnevera.domain.model.nuevoId
@@ -170,7 +171,11 @@ class InventarioViewModel(
      * Añade varios alimentos de una vez (p. ej. las líneas de un ticket). Si se indica [totalGastado]
      * (el total del ticket, que el usuario puede corregir) se apunta como gasto del día para el informe mensual.
      */
-    fun anadirAlimentos(alimentos: List<Alimento>, totalGastado: Double? = null) {
+    fun anadirAlimentos(
+        alimentos: List<Alimento>,
+        totalGastado: Double? = null,
+        lineas: List<LineaCompra> = emptyList(),
+    ) {
         if (alimentos.isEmpty()) return
         ticket.value = EstadoTicket.Ninguno
         guardando {
@@ -178,6 +183,7 @@ class InventarioViewModel(
             if (totalGastado != null && totalGastado > 0.0) {
                 gastos.anadir(Gasto(id = nuevoId(), fecha = hoy(), total = totalGastado))
             }
+            gastos.anadirLineas(lineas)
         }
     }
 
