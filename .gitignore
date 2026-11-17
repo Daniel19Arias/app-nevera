@@ -16,3 +16,7 @@ app/google-services.json
 
 # graphify
 graphify-out/
+
+# VS Code: solo se comparten las tareas
+.vscode/*
+!.vscode/tasks.json
