@@ -220,4 +220,25 @@ class InventarioViewModelTest {
         assertEquals(1, restante.alimentos.size)
         assertTrue(restante.compra.isEmpty())
     }
+
+    @Test
+    fun anadirTicketGuardaElTotalComoGastoDeHoy() = runTest {
+        val vm = viewModel()
+        vm.uiState.value // suscripción
+        vm.anadirAlimentos(listOf(alimento("1", "2026-11-20")), totalGastado = 52.59)
+
+        val estado = vm.uiState.first { it.gastos.isNotEmpty() }
+        assertEquals(52.59, estado.gastos.single().total)
+        assertEquals(hoy, estado.gastos.single().fecha)
+    }
+
+    @Test
+    fun anadirTicketSinTotalNoGuardaGasto() = runTest {
+        val vm = viewModel()
+        vm.uiState.value
+        vm.anadirAlimentos(listOf(alimento("1", "2026-11-20")), totalGastado = null)
+
+        val estado = vm.uiState.first { it.alimentos.isNotEmpty() }
+        assertTrue(estado.gastos.isEmpty())
+    }
 }

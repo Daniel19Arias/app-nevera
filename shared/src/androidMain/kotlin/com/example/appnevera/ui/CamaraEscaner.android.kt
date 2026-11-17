@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.example.appnevera.domain.ticket.LineaOcr
 import com.example.appnevera.ticket.reconocerFilas
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -65,6 +66,7 @@ actual fun CamaraEscaner(
     onTicketLeido: (List<String>?) -> Unit,
     leyendoTexto: Boolean,
     onTextoVisto: (List<String>) -> Unit,
+    recorte: RecorteCamara?,
 ) {
     val contexto = LocalContext.current
 
@@ -82,7 +84,7 @@ actual fun CamaraEscaner(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permitido = tienePermiso() }
 
     if (permitido) {
-        VistaCamara(modifier, activa, linterna, onCodigoDetectado, solicitudCaptura, onTicketLeido, leyendoTexto, onTextoVisto)
+        VistaCamara(modifier, activa, linterna, onCodigoDetectado, solicitudCaptura, onTicketLeido, leyendoTexto, onTextoVisto, recorte)
     } else {
         Column(
             modifier = modifier.padding(32.dp),
@@ -124,8 +126,10 @@ private fun VistaCamara(
     onTicketLeido: (List<String>?) -> Unit,
     leyendoTexto: Boolean,
     onTextoVisto: (List<String>) -> Unit,
+    recorte: RecorteCamara?,
 ) {
     val contexto = LocalContext.current
+    val recorteActual by rememberUpdatedState(recorte)
     val alLeerTicket by rememberUpdatedState(onTicketLeido)
     val captura = remember {
         ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build()
@@ -164,7 +168,8 @@ private fun VistaCamara(
             val medio = imagen.image
             if (medio != null && leyendoTextoActual) {
                 // Modo fecha: OCR continuo sobre cada fotograma
-                reconocerFilas(InputImage.fromMediaImage(medio, imagen.imageInfo.rotationDegrees), reconocedor) { filas ->
+                val filtro = filtroRecorte(recorteActual, imagen.width, imagen.height, imagen.imageInfo.rotationDegrees, vista.width, vista.height)
+                reconocerFilas(InputImage.fromMediaImage(medio, imagen.imageInfo.rotationDegrees), reconocedor, filtro) { filas ->
                     imagen.close()
                     if (filas != null && leyendoTextoActual) alVerTexto(filas)
                 }
@@ -216,7 +221,7 @@ private fun VistaCamara(
     // Cada vez que sube el contador se hace una foto y se lee el ticket.
     LaunchedEffect(solicitudCaptura) {
         if (solicitudCaptura > 0) {
-            fotografiarTicket(captura, contexto, reconocedor) { filas -> alLeerTicket(filas) }
+            fotografiarTicket(captura, contexto, reconocedor, { recorteActual }, vista) { filas -> alLeerTicket(filas) }
         }
     }
 
@@ -228,6 +233,8 @@ private fun fotografiarTicket(
     captura: ImageCapture,
     contexto: Context,
     reconocedor: TextRecognizer,
+    recorte: () -> RecorteCamara?,
+    vista: PreviewView,
     alTerminar: (List<String>?) -> Unit,
 ) {
     captura.takePicture(
@@ -241,7 +248,8 @@ private fun fotografiarTicket(
                     return
                 }
                 val entrada = InputImage.fromMediaImage(medio, imagen.imageInfo.rotationDegrees)
-                reconocerFilas(entrada, reconocedor) { filas ->
+                val filtro = filtroRecorte(recorte(), imagen.width, imagen.height, imagen.imageInfo.rotationDegrees, vista.width, vista.height)
+                reconocerFilas(entrada, reconocedor, filtro) { filas ->
                     imagen.close()
                     alTerminar(filas)
                 }
@@ -252,4 +260,37 @@ private fun fotografiarTicket(
             }
         },
     )
+}
+
+/**
+ * Devuelve un filtro que deja solo las líneas de OCR cuyo centro cae dentro de [recorte].
+ * La vista usa FILL_CENTER: la imagen se escala hasta cubrirla y se recorta por los lados,
+ * así que primero se calcula qué parte de la imagen se ve y luego se aplica el recuadro sobre ella.
+ */
+private fun filtroRecorte(
+    recorte: RecorteCamara?,
+    anchoImagen: Int,
+    altoImagen: Int,
+    rotacion: Int,
+    anchoVista: Int,
+    altoVista: Int,
+): ((LineaOcr) -> Boolean)? {
+    if (recorte == null || anchoVista <= 0 || altoVista <= 0) return null
+    val w = (if (rotacion % 180 == 0) anchoImagen else altoImagen).toFloat()
+    val h = (if (rotacion % 180 == 0) altoImagen else anchoImagen).toFloat()
+    val escala = maxOf(anchoVista / w, altoVista / h)
+    val visibleW = anchoVista / escala
+    val visibleH = altoVista / escala
+    val origenX = (w - visibleW) / 2f
+    val origenY = (h - visibleH) / 2f
+    val margen = 0.02f // pequeña tolerancia para líneas pegadas al borde
+    val x0 = origenX + (recorte.izquierda - margen) * visibleW
+    val x1 = origenX + (recorte.derecha + margen) * visibleW
+    val y0 = origenY + (recorte.arriba - margen) * visibleH
+    val y1 = origenY + (recorte.abajo + margen) * visibleH
+    return { l ->
+        val cx = (l.izquierda + l.derecha) / 2f
+        val cy = (l.arriba + l.abajo) / 2f
+        cx in x0..x1 && cy in y0..y1
+    }
 }
