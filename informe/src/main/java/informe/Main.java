@@ -133,6 +133,16 @@ public class Main {
                 parrafo(doc, "No hay compras registradas este mes.", 11, false, "666666");
             }
 
+            seccion(doc, "Productos del mes");
+            if (d.has("productos_n") && d.get("productos_n").getAsInt() > 0) {
+                ranking(doc, "Más comprados", d.getAsJsonArray("mas_comprados"), "Unidades", false);
+                ranking(doc, "Menos comprados", d.getAsJsonArray("menos_comprados"), "Unidades", false);
+                ranking(doc, "Más caros (precio por unidad)", d.getAsJsonArray("mas_caros"), "Precio", true);
+                ranking(doc, "Más baratos (precio por unidad)", d.getAsJsonArray("mas_baratos"), "Precio", true);
+            } else {
+                parrafo(doc, "Aún no hay líneas de ticket guardadas este mes.", 11, false, "666666");
+            }
+
             seccion(doc, "Inventario");
             parrafo(doc, "Productos añadidos en el mes: " + d.get("anadidos").getAsInt(), 11, false, "000000");
             parrafo(doc, "Productos actualmente en la nevera: " + d.get("en_inventario").getAsInt(), 11, false, "000000");
@@ -160,6 +170,20 @@ public class Main {
             try (FileOutputStream out = new FileOutputStream(salida)) {
                 doc.write(out);
             }
+        }
+    }
+
+    private static void ranking(XWPFDocument doc, String titulo, JsonArray filas, String cabecera, boolean precio) {
+        if (filas == null || filas.size() == 0) return;
+        parrafo(doc, titulo, 12, true, "000000");
+        XWPFTable t = doc.createTable(0, 0);
+        fila(t, "Producto", cabecera, true);
+        for (JsonElement e : filas) {
+            JsonObject p = e.getAsJsonObject();
+            String valor = precio
+                    ? euros(p.get("precio_unidad").getAsDouble())
+                    : String.valueOf(p.get("unidades").getAsInt());
+            fila(t, p.get("nombre").getAsString(), valor, false);
         }
     }
 

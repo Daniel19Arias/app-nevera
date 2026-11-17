@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.gastos.formatearEuros
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.unidades
+import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.presentation.Borrador
 import com.example.appnevera.presentation.EstadoTicket
@@ -111,7 +113,7 @@ fun EscanerScreen(
     onTicketLeyendo: () -> Unit,
     onTicketLeido: (List<String>?) -> Unit,
     onDescartarTicket: () -> Unit,
-    onAnadirTicket: (List<Alimento>, Double?) -> Unit,
+    onAnadirTicket: (List<Alimento>, Double?, List<LineaCompra>) -> Unit,
 ) {
     val c = Nevera.colores
     var modo by remember { mutableStateOf(ModoEscaner.BARRAS) }
@@ -670,7 +672,7 @@ private fun HojaTicket(
     onAlternar: (Int, Boolean) -> Unit,
     fechas: Map<Int, LocalDate>,
     onEscanearFecha: (Int) -> Unit,
-    onAnadir: (List<Alimento>, Double?) -> Unit,
+    onAnadir: (List<Alimento>, Double?, List<LineaCompra>) -> Unit,
 ) {
     val c = Nevera.colores
     when (estado) {
@@ -841,6 +843,11 @@ private fun HojaTicket(
                                 else fechas[i]?.let { l.alimento.copy(fechaCaducidad = it) } ?: l.alimento
                             },
                             textoGasto.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 },
+                            lineas.mapIndexedNotNull { i, l ->
+                                val importe = l.importe
+                                if (!estaMarcada(i) || importe == null || importe <= 0.0) null
+                                else LineaCompra(hoy, l.alimento.nombre, l.alimento.unidades(), importe)
+                            },
                         )
                     },
                     modifier = Modifier.weight(1f),
