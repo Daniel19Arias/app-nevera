@@ -15,6 +15,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 internal fun reconocerFilas(
     imagen: InputImage,
     reconocedor: TextRecognizer,
+    filtro: ((LineaOcr) -> Boolean)? = null,
     alTerminar: (List<String>?) -> Unit,
 ) {
     reconocedor.process(imagen)
@@ -22,8 +23,15 @@ internal fun reconocerFilas(
             val lineas = texto.textBlocks
                 .flatMap { it.lines }
                 .mapNotNull { linea ->
-                    linea.boundingBox?.let { LineaOcr(linea.text, it.left, it.top, it.right, it.bottom) }
+                    linea.boundingBox?.let {
+                        val esquinas = linea.cornerPoints
+                        val pendiente = if (esquinas != null && esquinas.size >= 2 && esquinas[1].x != esquinas[0].x) {
+                            (esquinas[1].y - esquinas[0].y).toFloat() / (esquinas[1].x - esquinas[0].x)
+                        } else 0f
+                        LineaOcr(linea.text, it.left, it.top, it.right, it.bottom, pendiente)
+                    }
                 }
+                .filter { filtro == null || filtro(it) }
             alTerminar(agruparEnFilas(lineas))
         }
         .addOnFailureListener { alTerminar(null) }

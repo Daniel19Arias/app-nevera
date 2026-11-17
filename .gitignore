@@ -20,3 +20,10 @@ graphify-out/
 # VS Code: solo se comparten las tareas
 .vscode/*
 !.vscode/tasks.json
+
+# Notas personales
+MEJORAS.MD
+
+# Informe mensual (Maven)
+informe/target/
+informe/*.docx

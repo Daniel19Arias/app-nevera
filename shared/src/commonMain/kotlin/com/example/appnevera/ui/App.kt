@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.appnevera.data.CompraRepositoryEnMemoria
+import com.example.appnevera.data.GastoRepositoryEnMemoria
+import com.example.appnevera.data.supabase.GastoRepositorySupabase
 import com.example.appnevera.data.InventarioRepositoryEnMemoria
 import com.example.appnevera.data.remote.OpenFoodFactsApi
 import com.example.appnevera.data.supabase.AlmacenSesion
@@ -63,7 +65,7 @@ import com.example.appnevera.presentation.compraDemo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Pantalla { INICIO, INVENTARIO, ESCANER }
+private enum class Pantalla { INICIO, INVENTARIO, INFORME, ESCANER }
 
 /**
  * Punto de entrada de la UI compartida. Lo llaman MainActivity (Android) y el ViewController (iOS).
@@ -102,6 +104,7 @@ fun App(config: SupabaseConfig? = null, almacenSesion: AlmacenSesion? = null) {
                     repositorio = InventarioRepositorySupabase(cliente),
                     remoto = OpenFoodFactsApi(),
                     compras = CompraRepositorySupabase(cliente),
+                    gastos = GastoRepositorySupabase(cliente),
                 )
             }
             NeveraApp(viewModel, onCerrarSesion = { scope.launch { auth.cerrarSesion() } })
@@ -132,6 +135,11 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onConsumir = viewModel::consumir,
                             onCerrarSesion = onCerrarSesion,
                         )
+                        Pantalla.INFORME -> InformeScreen(
+                            gastos = estado.gastos,
+                            hoy = estado.hoy,
+                            onEliminar = viewModel::eliminarGasto,
+                        )
                         Pantalla.INICIO, Pantalla.ESCANER -> DashboardScreen(
                             estado = estado,
                             onVerTodo = { pantalla = Pantalla.INVENTARIO },
@@ -147,9 +155,12 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                     )
                 }
                 BarraNavegacion(
-                    inicioActivo = pantalla != Pantalla.INVENTARIO,
+                    inicioActivo = pantalla == Pantalla.INICIO || pantalla == Pantalla.ESCANER,
+                    inventarioActivo = pantalla == Pantalla.INVENTARIO,
+                    informeActivo = pantalla == Pantalla.INFORME,
                     onInicio = { pantalla = Pantalla.INICIO },
                     onInventario = { pantalla = Pantalla.INVENTARIO },
+                    onInforme = { pantalla = Pantalla.INFORME },
                 )
             }
 
@@ -171,8 +182,8 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                     onTicketLeyendo = viewModel::ticketLeyendo,
                     onTicketLeido = viewModel::procesarTicket,
                     onDescartarTicket = viewModel::descartarTicket,
-                    onAnadirTicket = { alimentos ->
-                        viewModel.anadirAlimentos(alimentos)
+                    onAnadirTicket = { alimentos, totalGastado ->
+                        viewModel.anadirAlimentos(alimentos, totalGastado)
                         pantalla = Pantalla.INVENTARIO
                     },
                 )
@@ -190,8 +201,11 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
 @Composable
 private fun BarraNavegacion(
     inicioActivo: Boolean,
+    inventarioActivo: Boolean,
+    informeActivo: Boolean,
     onInicio: () -> Unit,
     onInventario: () -> Unit,
+    onInforme: () -> Unit,
 ) {
     val c = Nevera.colores
     Column(Modifier.fillMaxWidth().background(c.surface)) {
@@ -205,8 +219,11 @@ private fun BarraNavegacion(
             ItemNavegacion("Inicio", inicioActivo, onInicio, Modifier.weight(1f)) { color ->
                 Icon(Icons.Filled.Home, null, tint = color, modifier = Modifier.size(22.dp))
             }
-            ItemNavegacion("Inventario", !inicioActivo, onInventario, Modifier.weight(1f)) { color ->
+            ItemNavegacion("Inventario", inventarioActivo, onInventario, Modifier.weight(1f)) { color ->
                 IconoDibujado(Icono.NEVERA, color, tamano = 22.dp)
+            }
+            ItemNavegacion("Informe", informeActivo, onInforme, Modifier.weight(1f)) { color ->
+                Text("€", color = color, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }

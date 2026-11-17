@@ -98,6 +98,7 @@ actual fun CamaraEscaner(
     onTicketLeido: (List<String>?) -> Unit,
     leyendoTexto: Boolean,
     onTextoVisto: (List<String>) -> Unit,
+    recorte: RecorteCamara?, // pendiente en iOS: de momento lee toda la imagen
 ) {
     var estado by remember {
         mutableStateOf(AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo))

@@ -1,0 +1,61 @@
+package com.example.appnevera.data.supabase
+
+import com.example.appnevera.domain.model.Gasto
+import com.example.appnevera.domain.repository.GastoRepository
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.datetime.LocalDate
+import kotlinx.serialization.Serializable
+
+/** Fila de la tabla `gastos`. El `user_id` lo pone Supabase con la sesión (por eso no se envía). */
+@Serializable
+internal data class GastoDto(
+    val id: String,
+    val fecha: LocalDate,
+    val total: Double,
+)
+
+/** Gastos guardados en la tabla `gastos` de Supabase (solo ve los del usuario con sesión, por RLS). */
+class GastoRepositorySupabase(
+    private val client: HttpClient,
+) : GastoRepository {
+
+    private val items = MutableStateFlow<List<Gasto>>(emptyList())
+
+    override fun observar(): Flow<List<Gasto>> = items
+
+    override suspend fun refrescar() {
+        val filas: List<GastoDto> = client.get("gastos") {
+            parameter("select", "id,fecha,total")
+            parameter("order", "fecha.asc")
+        }.body()
+        items.value = filas.map { Gasto(it.id, it.fecha, it.total) }
+    }
+
+    override suspend fun anadir(gasto: Gasto) {
+        client.post("gastos") {
+            header("Prefer", "return=minimal")
+            contentType(ContentType.Application.Json)
+            setBody(GastoDto(gasto.id, gasto.fecha, gasto.total))
+        }
+        items.update { it + gasto }
+    }
+
+    override suspend fun eliminar(id: String) {
+        client.delete("gastos") {
+            parameter("id", "eq.$id")
+        }
+        items.update { lista -> lista.filterNot { it.id == id } }
+    }
+}

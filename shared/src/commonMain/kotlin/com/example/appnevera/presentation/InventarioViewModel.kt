@@ -3,7 +3,9 @@ package com.example.appnevera.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.appnevera.data.CompraRepositoryEnMemoria
+import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Gasto
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.model.fechaDeHoy
 import com.example.appnevera.domain.model.nuevoId
@@ -11,6 +13,7 @@ import com.example.appnevera.domain.model.textoUnidades
 import com.example.appnevera.domain.model.unidades
 import com.example.appnevera.domain.repository.AlimentoRemoteDataSource
 import com.example.appnevera.domain.repository.CompraRepository
+import com.example.appnevera.domain.repository.GastoRepository
 import com.example.appnevera.domain.repository.InventarioRepository
 import com.example.appnevera.domain.repository.ProductoNoEncontradoException
 import com.example.appnevera.domain.ticket.ParserTicket
@@ -33,6 +36,7 @@ class InventarioViewModel(
     private val compras: CompraRepository = CompraRepositoryEnMemoria(),
     mensajeInicial: String? = null,
     private val hoy: () -> LocalDate = ::fechaDeHoy,
+    private val gastos: GastoRepository = GastoRepositoryEnMemoria(),
 ) : ViewModel() {
 
     private val cargando = MutableStateFlow(false)
@@ -45,13 +49,14 @@ class InventarioViewModel(
     val uiState: StateFlow<InventarioUiState> = combine(
         repositorio.observarInventario(),
         compras.observar(),
-        combine(borrador, ticket) { b, t -> b to t },
+        combine(borrador, ticket, gastos.observar()) { b, t, g -> Triple(b, t, g) },
         cargando,
         mensaje,
-    ) { alimentos, itemsCompra, (borradorActual, ticketActual), estaCargando, mensajeActual ->
+    ) { alimentos, itemsCompra, (borradorActual, ticketActual, gastosActuales), estaCargando, mensajeActual ->
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
+            gastos = gastosActuales,
             borrador = borradorActual,
             ticket = ticketActual,
             cargando = estaCargando,
@@ -75,6 +80,7 @@ class InventarioViewModel(
             try {
                 repositorio.refrescar()
                 compras.refrescar()
+                gastos.refrescar()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -150,9 +156,9 @@ class InventarioViewModel(
         }
         val resultado = ParserTicket.parsear(filas, hoy())
         ticket.value = if (resultado.lineas.isEmpty()) {
-            EstadoTicket.Error("No encontramos alimentos en el ticket. Asegúrate de que se vea entero y bien enfocado.")
+            EstadoTicket.Error("No encontramos alimentos en el ticket. Asegúrate de que se vea entero y bien enfocado.", filas)
         } else {
-            EstadoTicket.Listo(resultado.lineas, resultado.total)
+            EstadoTicket.Listo(resultado.lineas, resultado.total, filas, resultado.totalImporte)
         }
     }
 
@@ -160,11 +166,24 @@ class InventarioViewModel(
         ticket.value = EstadoTicket.Ninguno
     }
 
-    /** Añade varios alimentos de una vez (p. ej. las líneas de un ticket). */
-    fun anadirAlimentos(alimentos: List<Alimento>) {
+    /**
+     * Añade varios alimentos de una vez (p. ej. las líneas de un ticket). Si se indica [totalGastado]
+     * (el total del ticket, que el usuario puede corregir) se apunta como gasto del día para el informe mensual.
+     */
+    fun anadirAlimentos(alimentos: List<Alimento>, totalGastado: Double? = null) {
         if (alimentos.isEmpty()) return
         ticket.value = EstadoTicket.Ninguno
-        guardando { incorporar(alimentos) }
+        guardando {
+            incorporar(alimentos)
+            if (totalGastado != null && totalGastado > 0.0) {
+                gastos.anadir(Gasto(id = nuevoId(), fecha = hoy(), total = totalGastado))
+            }
+        }
+    }
+
+    /** Quita un gasto del informe (p. ej. si se guardó un total mal leído). */
+    fun eliminarGasto(id: String) {
+        guardando { gastos.eliminar(id) }
     }
 
     fun eliminarAlimento(id: String) {

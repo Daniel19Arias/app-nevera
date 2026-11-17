@@ -6,6 +6,13 @@ import com.example.appnevera.domain.ticket.LineaTicket
 sealed interface EstadoTicket {
     data object Ninguno : EstadoTicket
     data object Leyendo : EstadoTicket
-    data class Listo(val lineas: List<LineaTicket>, val total: String?) : EstadoTicket
-    data class Error(val mensaje: String) : EstadoTicket
+    /** [filas] es el texto tal cual lo leyó el OCR (para revisar fallos de lectura). */
+    data class Listo(
+        val lineas: List<LineaTicket>,
+        val total: String?,
+        val filas: List<String> = emptyList(),
+        /** Total del ticket como número (para guardarlo como gasto). */
+        val totalImporte: Double? = null,
+    ) : EstadoTicket
+    data class Error(val mensaje: String, val filas: List<String> = emptyList()) : EstadoTicket
 }

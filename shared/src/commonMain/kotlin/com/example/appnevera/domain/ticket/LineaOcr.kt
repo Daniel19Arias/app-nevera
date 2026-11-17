@@ -9,9 +9,12 @@ data class LineaOcr(
     val arriba: Int,
     val derecha: Int,
     val abajo: Int,
+    /** Inclinación de la línea (dy/dx); 0 si no se conoce. Sirve para corregir fotos torcidas. */
+    val pendiente: Float = 0f,
 ) {
     val centroY: Float get() = (arriba + abajo) / 2f
     val alto: Int get() = abajo - arriba
+    val centroX: Float get() = (izquierda + derecha) / 2f
 }
 
 /**
@@ -23,10 +26,14 @@ data class LineaOcr(
  */
 fun agruparEnFilas(lineas: List<LineaOcr>): List<String> {
     val filas = mutableListOf<MutableList<LineaOcr>>()
+    val validas = lineas.filter { it.texto.isNotBlank() }
+    // Ticket torcido: se resta la inclinación típica para que las filas queden horizontales.
+    val pendientes = validas.map { it.pendiente }.filter { it != 0f }.sorted()
+    val inclinacion = if (pendientes.isEmpty()) 0f else pendientes[pendientes.size / 2]
 
-    for (linea in lineas.filter { it.texto.isNotBlank() }.sortedBy { it.centroY }) {
+    for (linea in validas.sortedBy { it.yCorregido(inclinacion) }) {
         val ultima = filas.lastOrNull()
-        if (ultima != null && estaEnLaMismaFila(ultima, linea)) {
+        if (ultima != null && estaEnLaMismaFila(ultima, linea, inclinacion)) {
             ultima += linea
         } else {
             filas += mutableListOf(linea)
@@ -38,8 +45,10 @@ fun agruparEnFilas(lineas: List<LineaOcr>): List<String> {
     }
 }
 
-private fun estaEnLaMismaFila(fila: List<LineaOcr>, linea: LineaOcr): Boolean {
-    val centro = fila.map { it.centroY.toDouble() }.average()
+private fun estaEnLaMismaFila(fila: List<LineaOcr>, linea: LineaOcr, inclinacion: Float): Boolean {
+    val centro = fila.map { it.yCorregido(inclinacion).toDouble() }.average()
     val alto = minOf(fila.map { it.alto.toDouble() }.average(), linea.alto.toDouble())
-    return abs(linea.centroY - centro) <= alto * 0.5
+    return abs(linea.yCorregido(inclinacion) - centro) <= alto * 0.5
 }
+
+private fun LineaOcr.yCorregido(inclinacion: Float): Float = centroY - inclinacion * centroX

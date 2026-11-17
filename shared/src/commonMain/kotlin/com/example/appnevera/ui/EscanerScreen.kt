@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.appnevera.domain.gastos.formatearEuros
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.presentation.Borrador
@@ -83,7 +84,11 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import com.example.appnevera.domain.caducidad.ParserFechaCaducidad
+import com.example.appnevera.domain.ticket.ParserTicket
 import kotlinx.datetime.plus
+
+/** Fotogramas seguidos con el mismo resultado antes de hacer la foto del ticket automáticamente. */
+private const val FOTOGRAMAS_ESTABLES_TICKET = 3
 
 private enum class ModoEscaner { BARRAS, TICKET }
 private enum class FaseEscaner { BUSCANDO, DETECTADO }
@@ -106,7 +111,7 @@ fun EscanerScreen(
     onTicketLeyendo: () -> Unit,
     onTicketLeido: (List<String>?) -> Unit,
     onDescartarTicket: () -> Unit,
-    onAnadirTicket: (List<Alimento>) -> Unit,
+    onAnadirTicket: (List<Alimento>, Double?) -> Unit,
 ) {
     val c = Nevera.colores
     var modo by remember { mutableStateOf(ModoEscaner.BARRAS) }
@@ -124,9 +129,14 @@ fun EscanerScreen(
     val marcasTicket = remember(ticket) { mutableStateMapOf<Int, Boolean>() }
     var fechaLeida by remember { mutableStateOf<LocalDate?>(null) }
     var avisoFecha by remember { mutableStateOf<String?>(null) }
+    // Lectura automática del ticket: firma del último fotograma y cuántos seguidos coinciden
+    var firmaTicket by remember { mutableStateOf("") }
+    var fotogramasEstables by remember { mutableIntStateOf(0) }
 
     // Al cambiar de modo o pulsar "Repetir" se vuelve a buscar.
     LaunchedEffect(modo, intento) {
+        firmaTicket = ""
+        fotogramasEstables = 0
         fase = FaseEscaner.BUSCANDO
         codigoLeido = null
         leyendoFecha = false
@@ -147,8 +157,8 @@ fun EscanerScreen(
     // Solo es un éxito si se leyó un código, o si el ticket se interpretó correctamente
     val exito = detectado && !apuntandoFecha && (modo == ModoEscaner.BARRAS || ticket is EstadoTicket.Listo)
     val colorMarco = if (exito) c.mint else Color.White.copy(alpha = 0.9f)
-    val anchoMarco by animateDpAsState(if (modo == ModoEscaner.BARRAS) 270.dp else 220.dp)
-    val altoMarco by animateDpAsState(if (modo == ModoEscaner.BARRAS) 150.dp else 300.dp)
+    val anchoMarco by animateDpAsState(if (modo == ModoEscaner.BARRAS) 270.dp else 300.dp)
+    val altoMarco by animateDpAsState(if (modo == ModoEscaner.BARRAS) 150.dp else 420.dp)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -180,15 +190,36 @@ fun EscanerScreen(
                 fase = FaseEscaner.DETECTADO
             },
             solicitudCaptura = solicitudCaptura,
+            recorte = RecorteCamara(
+                izquierda = (1f - anchoMarco / maxWidth) / 2f,
+                derecha = (1f + anchoMarco / maxWidth) / 2f,
+                arriba = (centroY - altoMarco / 2) / maxHeight,
+                abajo = (centroY + altoMarco / 2) / maxHeight,
+            ),
             onTicketLeido = onTicketLeido,
-            leyendoTexto = apuntandoFecha,
+            leyendoTexto = apuntandoFecha || (modo == ModoEscaner.TICKET && !detectado),
             onTextoVisto = { filas ->
-                // Apuntando a la fecha: en cuanto se lee una, se acepta sola
-                val f = ParserFechaCaducidad.buscar(filas, hoy)
-                if (apuntandoFecha && f != null) {
-                    lineaFecha?.let { fechasTicket[it] = f } ?: run { fechaLeida = f }
-                    lineaFecha = null
-                    apuntandoFecha = false
+                if (apuntandoFecha) {
+                    // Apuntando a la fecha: en cuanto se lee una, se acepta sola
+                    val f = ParserFechaCaducidad.buscar(filas, hoy)
+                    if (f != null) {
+                        lineaFecha?.let { fechasTicket[it] = f } ?: run { fechaLeida = f }
+                        lineaFecha = null
+                        apuntandoFecha = false
+                    }
+                } else if (modo == ModoEscaner.TICKET && !detectado) {
+                    // Ticket: se considera visto entero cuando sale el TOTAL con productos y el
+                    // resultado se repite en fotogramas seguidos. Entonces se hace la foto buena.
+                    val r = ParserTicket.parsear(filas, hoy)
+                    val completo = r.total != null && r.lineas.isNotEmpty()
+                    val firma = if (completo) "${r.total}|${r.lineas.size}" else ""
+                    fotogramasEstables = if (firma.isNotEmpty() && firma == firmaTicket) fotogramasEstables + 1 else 0
+                    firmaTicket = firma
+                    if (fotogramasEstables >= FOTOGRAMAS_ESTABLES_TICKET) {
+                        onTicketLeyendo()
+                        solicitudCaptura++
+                        fase = FaseEscaner.DETECTADO
+                    }
                 }
             },
         )
@@ -225,7 +256,7 @@ fun EscanerScreen(
                 }
                 detectado -> "Detectado"
                 modo == ModoEscaner.BARRAS -> "Centra el código de barras en el marco"
-                else -> "Ticket entero, plano y con buena luz"
+                else -> "Ticket entero, plano y con buena luz: se lee solo"
             },
             color = Color.White.copy(alpha = 0.85f),
             fontSize = 13.sp,
@@ -639,7 +670,7 @@ private fun HojaTicket(
     onAlternar: (Int, Boolean) -> Unit,
     fechas: Map<Int, LocalDate>,
     onEscanearFecha: (Int) -> Unit,
-    onAnadir: (List<Alimento>) -> Unit,
+    onAnadir: (List<Alimento>, Double?) -> Unit,
 ) {
     val c = Nevera.colores
     when (estado) {
@@ -663,6 +694,7 @@ private fun HojaTicket(
             )
             Spacer(Modifier.height(4.dp))
             Text(estado.mensaje, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            TextoLeido(estado.filas)
             Spacer(Modifier.height(16.dp))
             BotonSecundario("Intentarlo otra vez", onRepetir, Modifier.fillMaxWidth())
         }
@@ -694,8 +726,10 @@ private fun HojaTicket(
                         fontWeight = FontWeight.ExtraBold,
                     )
                 }
-                estado.total?.let {
-                    Text(it, color = c.muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Column(horizontalAlignment = Alignment.End) {
+                    estado.total?.let {
+                        Text("Total $it", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                    }
                 }
             }
             if (sinReconocer > 0) {
@@ -711,6 +745,7 @@ private fun HojaTicket(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
+            TextoLeido(estado.filas)
             Spacer(Modifier.height(12.dp))
 
             Column(
@@ -753,7 +788,9 @@ private fun HojaTicket(
                             )
                             val fecha = fechas[i]
                             val dias = if (fecha != null) hoy.daysUntil(fecha) else alimento.diasRestantes(hoy)
-                            val detalle = "${alimento.cantidad} · ${alimento.categoria.etiqueta} · caduca en $dias días" +
+                            val detalle = "${alimento.cantidad}" +
+                                (linea.importe?.let { " · ${euros(it)}" } ?: "") +
+                                " · ${alimento.categoria.etiqueta} · caduca en $dias días" +
                                 (if (alimento.sinGluten) " · Sin gluten" else "") +
                                 if (fecha != null) " ✓" else ""
                             Text(
@@ -778,6 +815,20 @@ private fun HojaTicket(
                 }
             }
 
+            // Total gastado: se rellena con el total leído y se puede corregir antes de guardarlo en el informe mensual
+            var textoGasto by remember(estado) {
+                mutableStateOf(estado.totalImporte?.let { formatearEuros(it).removeSuffix(" €") } ?: "")
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = textoGasto,
+                onValueChange = { nuevo -> textoGasto = nuevo.filter { it.isDigit() || it == ',' || it == '.' }.take(9) },
+                label = { Text("Total gastado (€) · para el informe mensual") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BotonSecundario("Repetir", onRepetir)
@@ -789,6 +840,7 @@ private fun HojaTicket(
                                 if (!estaMarcada(i)) null
                                 else fechas[i]?.let { l.alimento.copy(fechaCaducidad = it) } ?: l.alimento
                             },
+                            textoGasto.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 },
                         )
                     },
                     modifier = Modifier.weight(1f),
@@ -872,3 +924,43 @@ private fun DialogoCodigoManual(onCancelar: () -> Unit, onBuscar: (String) -> Un
         },
     )
 }
+
+/** 52.5 → "52,50 €" (sin String.format, que no existe en común). */
+private fun euros(valor: Double): String {
+    val centimos = kotlin.math.round(valor * 100).toLong()
+    return "${centimos / 100},${(centimos % 100).toString().padStart(2, '0')} €"
+}
+
+/** Desplegable con el texto exacto que leyó el OCR, para ver por qué falla una lectura. */
+@Composable
+private fun TextoLeido(filas: List<String>) {
+    if (filas.isEmpty()) return
+    val c = Nevera.colores
+    var abierto by remember { mutableStateOf(false) }
+    Text(
+        text = if (abierto) "Ocultar texto leído" else "Ver texto leído (${filas.size} filas)",
+        color = c.muted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 8.dp).clip(CircleShape).clickable { abierto = !abierto }.padding(vertical = 4.dp),
+    )
+    if (abierto) {
+        // Mantén pulsado para seleccionar y copiar el texto
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(
+                text = filas.mapIndexed { i, f -> "${i + 1}| $f" }.joinToString("\n"),
+                color = c.ink,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(c.surface2)
+                    .verticalScroll(rememberScrollState())
+                    .padding(10.dp),
+            )
+        }
+    }
+}
+
