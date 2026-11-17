@@ -17,6 +17,12 @@ data class Alimento(
     val sinGluten: Boolean = false,
 )
 
+/** Unidades numéricas de [Alimento.cantidad] ("4 uds" → 4); 1 si no empieza por un número. */
+fun Alimento.unidades(): Int =
+    Regex("""^\s*(\d{1,3})""").find(cantidad)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+
+fun textoUnidades(n: Int): String = if (n == 1) "1 ud" else "$n uds"
+
 /**
  * Categoría del alimento.
  *

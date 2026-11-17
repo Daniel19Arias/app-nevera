@@ -7,6 +7,8 @@ import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.model.fechaDeHoy
 import com.example.appnevera.domain.model.nuevoId
+import com.example.appnevera.domain.model.textoUnidades
+import com.example.appnevera.domain.model.unidades
 import com.example.appnevera.domain.repository.AlimentoRemoteDataSource
 import com.example.appnevera.domain.repository.CompraRepository
 import com.example.appnevera.domain.repository.InventarioRepository
@@ -173,9 +175,17 @@ class InventarioViewModel(
      * Retira un alimento de la nevera. Si [reponer] es true (se consumió) se apunta
      * en la lista de la compra; si no (se tiró) simplemente se retira.
      */
-    fun consumir(id: String, reponer: Boolean) {
+    fun consumir(id: String, reponer: Boolean, unidades: Int = Int.MAX_VALUE) {
         guardando {
             val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            val total = alimento.unidades()
+            val quitar = unidades.coerceAtLeast(1)
+            if (quitar < total) {
+                // Consumo parcial: se queda el resto en la nevera (p. ej. pack de 4 → x2).
+                repositorio.actualizar(alimento.copy(cantidad = textoUnidades(total - quitar)))
+                mensaje.value = if (reponer) "Consumido: quedan ${total - quitar}" else "Retirado: quedan ${total - quitar}"
+                return@guardando
+            }
             repositorio.eliminar(id)
             if (reponer && compras.observar().first().none { it.nombre == alimento.nombre }) {
                 compras.anadir(

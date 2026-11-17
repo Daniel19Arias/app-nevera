@@ -31,6 +31,10 @@ class InventarioRepositorySupabase(
 
     private val alimentos = MutableStateFlow<List<Alimento>>(emptyList())
 
+    private companion object {
+        val ID_VALIDO = Regex("^[A-Za-z0-9_-]{1,64}$")
+    }
+
     override suspend fun refrescar() {
         val filas: List<AlimentoDto> = client.get("alimentos") {
             parameter("select", "*")
@@ -55,6 +59,7 @@ class InventarioRepositorySupabase(
     }
 
     override suspend fun actualizar(alimento: Alimento) {
+        require(ID_VALIDO.matches(alimento.id)) { "id no válido" }
         client.patch("alimentos") {
             parameter("id", "eq.${alimento.id}")
             header("Prefer", "return=minimal")
@@ -65,6 +70,7 @@ class InventarioRepositorySupabase(
     }
 
     override suspend fun eliminar(id: String) {
+        require(ID_VALIDO.matches(id)) { "id no válido" }
         client.delete("alimentos") {
             parameter("id", "eq.$id")
         }

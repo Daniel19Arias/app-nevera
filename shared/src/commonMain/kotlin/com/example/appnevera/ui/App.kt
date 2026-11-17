@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.InventarioRepositoryEnMemoria
 import com.example.appnevera.data.remote.OpenFoodFactsApi
+import com.example.appnevera.data.supabase.AlmacenSesion
+import com.example.appnevera.data.supabase.AlmacenSesionEnMemoria
+import com.example.appnevera.data.supabase.AuthSupabase
 import com.example.appnevera.data.supabase.CompraRepositorySupabase
 import com.example.appnevera.data.supabase.InventarioRepositorySupabase
 import com.example.appnevera.data.supabase.SupabaseConfig
@@ -57,6 +61,7 @@ import com.example.appnevera.presentation.InventarioViewModel
 import com.example.appnevera.presentation.alimentosDemo
 import com.example.appnevera.presentation.compraDemo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class Pantalla { INICIO, INVENTARIO, ESCANER }
 
@@ -67,32 +72,45 @@ private enum class Pantalla { INICIO, INVENTARIO, ESCANER }
  * con datos de ejemplo que no se guardan.
  */
 @Composable
-fun App(config: SupabaseConfig? = null) {
+fun App(config: SupabaseConfig? = null, almacenSesion: AlmacenSesion? = null) {
     NeveraTheme {
-        val viewModel = viewModel {
-            val remoto = OpenFoodFactsApi()
-            if (config != null) {
-                val cliente = crearSupabaseClient(config)
-                InventarioViewModel(
-                    repositorio = InventarioRepositorySupabase(cliente),
-                    remoto = remoto,
-                    compras = CompraRepositorySupabase(cliente),
-                )
-            } else {
+        if (config == null) {
+            val viewModel = viewModel {
                 InventarioViewModel(
                     repositorio = InventarioRepositoryEnMemoria(alimentosDemo(fechaDeHoy())),
-                    remoto = remoto,
+                    remoto = OpenFoodFactsApi(),
                     compras = CompraRepositoryEnMemoria(compraDemo()),
                     mensajeInicial = "Modo demostración: configura Supabase para guardar tus datos",
                 )
             }
+            NeveraApp(viewModel, onCerrarSesion = null)
+            return@NeveraTheme
         }
-        NeveraApp(viewModel)
+
+        val auth = remember(config) { AuthSupabase(config, almacenSesion ?: AlmacenSesionEnMemoria()) }
+        val sesion by auth.sesion.collectAsState()
+        val usuario = sesion
+        val scope = rememberCoroutineScope()
+
+        if (usuario == null) {
+            LoginScreen(onEntrar = auth::iniciarSesion)
+        } else {
+            // Un ViewModel por usuario: al cerrar sesión no queda ningún dato en memoria.
+            val viewModel = viewModel(key = usuario.email) {
+                val cliente = crearSupabaseClient(config, token = auth::tokenActual)
+                InventarioViewModel(
+                    repositorio = InventarioRepositorySupabase(cliente),
+                    remoto = OpenFoodFactsApi(),
+                    compras = CompraRepositorySupabase(cliente),
+                )
+            }
+            NeveraApp(viewModel, onCerrarSesion = { scope.launch { auth.cerrarSesion() } })
+        }
     }
 }
 
 @Composable
-private fun NeveraApp(viewModel: InventarioViewModel) {
+private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Unit)?) {
     val c = Nevera.colores
     val estado by viewModel.uiState.collectAsState()
     var pantalla by remember { mutableStateOf(Pantalla.INICIO) }
@@ -112,6 +130,7 @@ private fun NeveraApp(viewModel: InventarioViewModel) {
                         Pantalla.INVENTARIO -> InventarioScreen(
                             estado = estado,
                             onConsumir = viewModel::consumir,
+                            onCerrarSesion = onCerrarSesion,
                         )
                         Pantalla.INICIO, Pantalla.ESCANER -> DashboardScreen(
                             estado = estado,

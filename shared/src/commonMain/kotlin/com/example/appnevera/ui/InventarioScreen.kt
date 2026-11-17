@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,13 +39,15 @@ import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.diasRestantes
+import com.example.appnevera.domain.model.unidades
 import com.example.appnevera.presentation.InventarioUiState
 
 @Composable
 fun InventarioScreen(
     estado: InventarioUiState,
-    onConsumir: (id: String, reponer: Boolean) -> Unit,
+    onConsumir: (id: String, reponer: Boolean, unidades: Int) -> Unit,
     modifier: Modifier = Modifier,
+    onCerrarSesion: (() -> Unit)? = null,
 ) {
     val c = Nevera.colores
     var filtro by remember { mutableStateOf<Categoria?>(null) }
@@ -65,12 +68,27 @@ fun InventarioScreen(
     ) {
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(
-                    text = "Inventario",
-                    color = c.ink,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Inventario",
+                        color = c.ink,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    if (onCerrarSesion != null) {
+                        Text(
+                            text = "Cerrar sesión",
+                            color = c.muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(CircleShape).clickable(onClick = onCerrarSesion).padding(8.dp),
+                        )
+                    }
+                }
                 Text(
                     text = "${estado.alimentos.size} productos · ordenados por caducidad",
                     color = c.muted,
@@ -142,9 +160,9 @@ fun InventarioScreen(
                             estado = estado,
                             abierto = abierto == alimento.id,
                             onClick = { abierto = if (abierto == alimento.id) null else alimento.id },
-                            onConsumir = { reponer ->
+                            onConsumir = { reponer, unidades ->
                                 abierto = null
-                                onConsumir(alimento.id, reponer)
+                                onConsumir(alimento.id, reponer, unidades)
                             },
                         )
                     }
@@ -177,10 +195,12 @@ private fun FilaAlimento(
     estado: InventarioUiState,
     abierto: Boolean,
     onClick: () -> Unit,
-    onConsumir: (reponer: Boolean) -> Unit,
+    onConsumir: (reponer: Boolean, unidades: Int) -> Unit,
 ) {
     val c = Nevera.colores
     val dias = alimento.diasRestantes(estado.hoy)
+    val total = alimento.unidades()
+    var aConsumir by remember(alimento.id, total) { mutableIntStateOf(total) }
 
     Column {
         Row(
@@ -194,7 +214,7 @@ private fun FilaAlimento(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = alimento.nombre,
+                    text = alimento.nombre + if (total > 1) " x$total" else "",
                     color = c.ink,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -213,27 +233,39 @@ private fun FilaAlimento(
         }
 
         AnimatedVisibility(visible = abierto) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.surface2)
                     .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+            if (total > 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Unidades", color = c.muted, fontSize = 13.sp)
+                    Stepper(aConsumir, { aConsumir = it }, minimo = 1, maximo = total)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BotonAccion(
                     texto = "Consumido",
                     colorTexto = c.brandInk,
                     fondo = c.brand,
                     borde = null,
                     modifier = Modifier.weight(1f),
-                ) { onConsumir(true) }
+                ) { onConsumir(true, aConsumir) }
                 BotonAccion(
                     texto = "Tirar",
                     colorTexto = c.danger,
                     fondo = c.surface,
                     borde = c.line,
                     modifier = Modifier.weight(1f),
-                ) { onConsumir(false) }
+                ) { onConsumir(false, aConsumir) }
+            }
             }
         }
     }

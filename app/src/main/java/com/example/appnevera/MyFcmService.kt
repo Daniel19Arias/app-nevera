@@ -41,8 +41,7 @@ class MyFcmService : FirebaseMessagingService() {
 
 /** Registra el token en Supabase (tabla device_tokens). Si ya existe, lo ignora. */
 fun guardarToken(token: String) {
-    android.util.Log.d("FCM_TOKEN", "guardarToken: urlVacia=" + BuildConfig.SUPABASE_URL.isBlank() + " claveVacia=" + BuildConfig.SUPABASE_KEY.isBlank())
-    if (BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_KEY.isBlank()) return
+    if (!BuildConfig.SUPABASE_URL.startsWith("https://") || BuildConfig.SUPABASE_KEY.isBlank()) return
     Thread {
         runCatching {
             val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/registrar_token")
@@ -57,15 +56,12 @@ fun guardarToken(token: String) {
             }
             c.setRequestProperty("Content-Type", "application/json")
             c.doOutput = true
-            c.outputStream.use { it.write("{\"t\":\"$token\"}".toByteArray()) }
+            c.outputStream.use { it.write(org.json.JSONObject().put("t", token).toString().toByteArray()) }
             val code = c.responseCode
             if (code !in 200..299) {
-                val err = c.errorStream?.bufferedReader()?.readText()
-                android.util.Log.w("FCM_TOKEN", "device_tokens HTTP $code: $err")
-            } else {
-                android.util.Log.d("FCM_TOKEN", "token guardado")
+                if (BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "device_tokens HTTP $code")
             }
             c.disconnect()
-        }.onFailure { android.util.Log.w("FCM_TOKEN", "error", it) }
+        }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "error") }
     }.start()
 }

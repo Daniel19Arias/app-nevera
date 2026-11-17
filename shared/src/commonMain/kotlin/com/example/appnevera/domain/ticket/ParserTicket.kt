@@ -62,6 +62,17 @@ object ParserTicket {
                 cantidadEnNombre = true
                 texto = texto.removeRange(m.range)
             }
+            // Cantidad al final: "PASTA x3 2,79" o "PASTA 3x 2,79"
+            if (!cantidadEnNombre) {
+                CANTIDAD_FINAL.find(texto)?.let { m ->
+                    val n = (m.groups[1] ?: m.groups[2])!!.value.toInt()
+                    if (n in 1..99) {
+                        cantidad = n
+                        cantidadEnNombre = true
+                        texto = texto.removeRange(m.range)
+                    }
+                }
+            }
             // Si no la hay, se deduce de "precio unitario + importe": 1,35 → 2,70 son 2 unidades
             if (!cantidadEnNombre && precios.size >= 2) {
                 cantidad = unidadesPorPrecio(precios.first().value, precios.last().value) ?: 1
@@ -203,6 +214,7 @@ object ParserTicket {
     private val PESADO = Regex("""^\d+[.,]\d+\s*KG""")
     private val FECHA = Regex("""\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}""")
     private val CANTIDAD_INICIAL = Regex("""^(\d{1,2})\s*[xX]?\s+(?=[A-Za-zÀ-ÿ])""")
+    private val CANTIDAD_FINAL = Regex("""\s+(?:[xX]\s*(\d{1,2})|(\d{1,2})\s*[xX])(?=[\s*\-:.,]*(?:[A-D])?$)""")
     private val LETRA_IMPUESTO = Regex("""\s+[A-D]$""")
 
     private fun String.sinAcentos(): String = buildString(length) {

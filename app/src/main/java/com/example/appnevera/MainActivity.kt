@@ -25,7 +25,6 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             pedirPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        Log.d("FCM_TOKEN", "pidiendo token; urlVacia=" + BuildConfig.SUPABASE_URL.isBlank())
         FirebaseMessaging.getInstance().token
             .addOnSuccessListener {
                 Log.d("FCM_TOKEN", "token obtenido")
@@ -37,7 +36,7 @@ class MainActivity : ComponentActivity() {
         val config = SupabaseConfig.desdeCampos(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)
 
         setContent {
-            App(config)
+            App(config, AlmacenSesionAndroid(applicationContext))
         }
     }
 

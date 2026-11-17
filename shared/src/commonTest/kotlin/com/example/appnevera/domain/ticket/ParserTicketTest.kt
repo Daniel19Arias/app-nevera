@@ -155,4 +155,11 @@ class ParserTicketTest {
         assertEquals(emptyList(), parsear().lineas)
         assertEquals(emptyList(), parsear("", "   ").lineas)
     }
+
+    @Test
+    fun cantidadAlFinalDelNombre() {
+        assertEquals("3 uds", parsear("PASTA x3 2,79€").lineas.single().alimento.cantidad)
+        assertEquals("2 uds", parsear("YOGUR NATURAL 2X 2,70").lineas.single().alimento.cantidad)
+        assertEquals("1 ud", parsear("PASTA 2,79").lineas.single().alimento.cantidad)
+    }
 }

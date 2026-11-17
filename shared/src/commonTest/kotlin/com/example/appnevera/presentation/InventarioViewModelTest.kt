@@ -209,4 +209,15 @@ class InventarioViewModelTest {
         vm.alternarCompra("a")
         assertEquals(false, vm.uiState.first { !it.compra.single().marcado }.compra.single().marcado)
     }
+
+    @Test
+    fun consumirParcialDejaElResto() = runTest {
+        val pack = alimento("1", "2026-11-20", "Yogur natural").copy(cantidad = "4 uds")
+        val vm = viewModel(inicial = listOf(pack))
+        vm.uiState.value // suscripción
+        vm.consumir("1", reponer = true, unidades = 2)
+        val restante = vm.uiState.first { it.alimentos.firstOrNull()?.cantidad == "2 uds" }
+        assertEquals(1, restante.alimentos.size)
+        assertTrue(restante.compra.isEmpty())
+    }
 }

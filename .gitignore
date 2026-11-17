@@ -13,3 +13,6 @@ secrets.properties
 xcuserdata/
 *.xcuserstate
 app/google-services.json
+
+# graphify
+graphify-out/

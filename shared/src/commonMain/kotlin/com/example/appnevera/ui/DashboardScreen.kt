@@ -42,8 +42,6 @@ import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.presentation.InventarioUiState
 import kotlinx.datetime.LocalDate
 
-/** Nombre que se muestra en el saludo. Cuando haya perfiles de usuario saldrá de ahí. */
-private const val NOMBRE_USUARIO = "Usuario"
 
 @Composable
 fun DashboardScreen(
@@ -70,7 +68,7 @@ fun DashboardScreen(
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Text(fechaLarga(estado.hoy), color = c.muted, fontSize = 13.sp)
             Text(
-                text = "Hola, $NOMBRE_USUARIO",
+                text = "Hola familia de Gipsys",
                 color = c.ink,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,

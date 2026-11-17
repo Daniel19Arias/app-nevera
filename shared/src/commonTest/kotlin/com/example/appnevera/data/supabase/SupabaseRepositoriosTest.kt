@@ -166,4 +166,9 @@ class SupabaseRepositoriosTest {
         assertNull(SupabaseConfig.desdeCampos("", "clave"))
         assertNotNull(SupabaseConfig.desdeCampos("https://x.supabase.co", "clave"))
     }
+
+    @Test
+    fun configuracionRechazaHttpSinCifrar() {
+        assertNull(SupabaseConfig.desdeCampos("http://x.supabase.co", "clave"))
+    }
 }
