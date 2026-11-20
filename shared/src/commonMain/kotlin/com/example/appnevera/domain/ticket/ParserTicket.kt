@@ -157,7 +157,12 @@ object ParserTicket {
         }
         // El total del ticket es el que cuadra con la suma de las líneas; si ninguno cuadra, el mayor
         // (los demás "TOTAL" son de la tabla de IVA y siempre son menores).
-        val elegido = candidatos.firstOrNull()
+        // Sin ninguna fila "TOTAL" legible, se usa la suma de las líneas (si todas tienen importe).
+        val importes = lineas.map { it.importe }
+        val suma = if (importes.isNotEmpty() && importes.all { it != null }) importes.sumOf { it!! } else null
+        val elegido = candidatos.firstOrNull { suma != null && abs(it - suma) < 0.005 }
+            ?: candidatos.maxOrNull()
+            ?: suma
         return ResultadoTicket(unirRepetidas(lineas), elegido?.let(::formatearImporte), elegido)
     }
 
