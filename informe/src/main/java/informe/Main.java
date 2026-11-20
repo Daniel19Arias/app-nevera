@@ -83,7 +83,7 @@ public class Main {
                 .build();
         HttpResponse<String> resp = HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() / 100 != 2) {
-            throw new IllegalStateException("Supabase " + resp.statusCode() + ": " + resp.body());
+            throw new IllegalStateException("Supabase respondió " + resp.statusCode()); // sin el cuerpo: acaba en los logs de CI
         }
         return JsonParser.parseString(resp.body()).getAsJsonObject();
     }
@@ -253,6 +253,8 @@ public class Main {
         props.put("mail.smtp.port", "587");
         props.put("mail.smtp.auth", "true");
         props.put("mail.smtp.starttls.enable", "true");
+        props.put("mail.smtp.starttls.required", "true");        // nunca enviar la contraseña en claro
+        props.put("mail.smtp.ssl.checkserveridentity", "true");
         Session sesion = Session.getInstance(props, new Authenticator() {
             @Override
             protected PasswordAuthentication getPasswordAuthentication() {
