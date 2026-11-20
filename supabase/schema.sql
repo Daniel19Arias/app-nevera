@@ -208,8 +208,21 @@ end $$;
 
 -- ---------- Avisos programados (pg_cron + pg_net) ----------
 -- Requiere las extensiones pg_cron y pg_net (Database > Extensions) y la función edge
--- "send-push". Sustituye TU_SECRETO_CRON por el mismo valor que valida esa función.
--- No subas el secreto real al repositorio.
+-- "send-push". El secreto compartido vive en Vault (nunca en el código):
+--   1. Edge Functions > Secrets: CRON_SECRET = <valor largo y aleatorio>
+--   2. select vault.create_secret('<el mismo valor>', 'cron_secret');
+create or replace function public.secreto_cron()
+returns text language plpgsql security definer set search_path to 'public' as $$
+declare v text;
+begin
+  select decrypted_secret into v from vault.decrypted_secrets where name = 'cron_secret';
+  if v is null then
+    raise exception 'falta el secreto cron_secret en Vault';
+  end if;
+  return v;
+end $$;
+revoke execute on function public.secreto_cron() from public, anon, authenticated;
+
 create or replace function public.notificar_caducidad()
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare r record;
@@ -221,7 +234,7 @@ begin
   loop
     perform net.http_post(
       url := 'https://TU-PROYECTO.supabase.co/functions/v1/send-push',
-      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'TU_SECRETO_CRON'),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', public.secreto_cron()),
       body := jsonb_build_object('title', 'Caduca pronto', 'body', r.nombre || ' caduca en ' || r.dias || ' dias'));
     update public.alimentos set notificado_4d = true where id = r.id;
   end loop;
@@ -238,7 +251,7 @@ begin
   loop
     perform net.http_post(
       url := 'https://TU-PROYECTO.supabase.co/functions/v1/send-push',
-      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'TU_SECRETO_CRON'),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', public.secreto_cron()),
       body := jsonb_build_object('title', 'Caduca muy pronto', 'body', r.nombre || ' caduca en ' || r.dias || ' dias'));
     update public.alimentos set notificado_2d = true where id = r.id;
   end loop;
@@ -247,7 +260,6 @@ end $$;
 create or replace function public.notificar_informe_mensual(p_forzar boolean default false)
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare
-  secreto text;
   nombre_mes text;
 begin
   if not p_forzar and extract(day from current_date + 1) <> 1 then
@@ -257,15 +269,11 @@ begin
     return; -- sin compras este mes no hay informe
   end if;
 
-  -- Mismo secreto que las notificaciones de caducidad (se lee de su definición)
-  select substring(pg_get_functiondef('public.notificar_caducidad'::regproc) from 'x-cron-secret'', ''([^'']+)''')
-    into secreto;
-
   nombre_mes := (array['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'])[extract(month from current_date)::int];
 
   perform net.http_post(
     url := 'https://TU-PROYECTO.supabase.co/functions/v1/send-push',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', secreto),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', public.secreto_cron()),
     body := jsonb_build_object('title', 'Informe de ' || nombre_mes, 'body', public.texto_informe_mensual(current_date))
   );
 end $$;
