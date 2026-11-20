@@ -126,6 +126,9 @@ create or replace function public.registrar_token(t text)
 returns void language sql security definer set search_path to 'public' as $$
     insert into public.device_tokens (token) values (t) on conflict do nothing
 $$;
+-- Solo usuarios con sesión pueden registrar tokens (la app lo hace tras iniciar sesión).
+revoke execute on function public.registrar_token(text) from public, anon;
+grant  execute on function public.registrar_token(text) to authenticated;
 
 -- Clave privada (p. ej. 'informe_clave'). Sin políticas: no es accesible desde la API.
 create table if not exists public.config_privada (

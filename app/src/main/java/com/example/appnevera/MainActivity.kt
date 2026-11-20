@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.example.appnevera.data.supabase.SupabaseConfig
 import com.example.appnevera.ui.App
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -28,7 +30,7 @@ class MainActivity : ComponentActivity() {
         FirebaseMessaging.getInstance().token
             .addOnSuccessListener {
                 Log.d("FCM_TOKEN", "token obtenido")
-                guardarToken(it)
+                guardarTokenPendiente(applicationContext, it)
             }
             .addOnFailureListener { Log.w("FCM_TOKEN", "no se pudo obtener token", it) }
 
@@ -36,7 +38,14 @@ class MainActivity : ComponentActivity() {
         val config = SupabaseConfig.desdeCampos(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)
 
         setContent {
-            App(config, AlmacenSesionAndroid(applicationContext))
+            App(
+                config,
+                AlmacenSesionAndroid(applicationContext),
+                alIniciarSesion = { tokenSesion ->
+                    val acceso = tokenSesion() ?: return@App
+                    withContext(Dispatchers.IO) { registrarTokenPendiente(applicationContext, acceso) }
+                },
+            )
         }
     }
 
