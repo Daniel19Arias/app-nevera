@@ -12,8 +12,9 @@ import java.net.URL
 
 class MyFcmService : FirebaseMessagingService() {
 
+    // Se registra cuando el usuario abre la app con sesión (ver MainActivity).
     override fun onNewToken(token: String) {
-        guardarToken(token)
+        guardarTokenPendiente(this, token)
     }
 
     // Solo se llama con la app en primer plano; en segundo plano FCM muestra la notificación solo.
@@ -39,29 +40,39 @@ class MyFcmService : FirebaseMessagingService() {
     }
 }
 
-/** Registra el token en Supabase (tabla device_tokens). Si ya existe, lo ignora. */
-fun guardarToken(token: String) {
+private const val PREFS_FCM = "fcm"
+private const val CLAVE_PENDIENTE = "pendiente"
+
+/** Guarda el token FCM hasta que haya un usuario con sesión que pueda registrarlo. */
+fun guardarTokenPendiente(context: Context, token: String) {
+    context.applicationContext.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
+        .edit().putString(CLAUDE_PENDIENTE, token).apply()
+}
+
+/**
+ * Registra en Supabase (RPC registrar_token) el token pendiente con el token de sesión del
+ * usuario. Bloquea: llamar desde un hilo de fondo. Si no hay token pendiente o falla, no hace nada.
+ */
+fun registrarTokenPendiente(context: Context, accessToken: String) {
     if (!BuildConfig.SUPABASE_URL.startsWith("https://") || BuildConfig.SUPABASE_KEY.isBlank()) return
-    Thread {
-        runCatching {
-            val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/registrar_token")
-            val c = url.openConnection() as HttpURLConnection
+    val token = context.applicationContext.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
+        .getString(CLAVE_PENDIENTE, null) ?: return
+    runCatching {
+        val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/registrar_token")
+        val c = url.openConnection() as HttpURLConnection
+        try {
             c.connectTimeout = 10000
             c.readTimeout = 10000
             c.requestMethod = "POST"
             c.setRequestProperty("apikey", BuildConfig.SUPABASE_KEY)
-            // Las claves nuevas (sb_publishable_...) no son JWT: solo van en "apikey".
-            if (BuildConfig.SUPABASE_KEY.startsWith("eyJ")) {
-                c.setRequestProperty("Authorization", "Bearer " + BuildConfig.SUPABASE_KEY)
-            }
+            c.setRequestProperty("Authorization", "Bearer $accessToken")
             c.setRequestProperty("Content-Type", "application/json")
             c.doOutput = true
             c.outputStream.use { it.write(org.json.JSONObject().put("t", token).toString().toByteArray()) }
             val code = c.responseCode
-            if (code !in 200..299) {
-                if (BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "device_tokens HTTP $code")
-            }
+            if (code !in 200..299 && BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "device_tokens HTTP $code")
+        } finally {
             c.disconnect()
-        }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "error") }
-    }.start()
+        }
+    }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "error") }
 }

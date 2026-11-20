@@ -32,10 +32,16 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           DESTINO: ${{ secrets.DESTINO }}
+          # Los inputs van por variables de entorno, nunca interpolados en el script.
+          MES: ${{ github.event.inputs.mes }}
+          ENVIAR: ${{ github.event.inputs.enviar }}
         run: |
+          if ! printf '%s' "$MES" | grep -Eq '^([0-9]{4}-(0[1-9]|1[0-2]))?$'; then
+            echo "mes debe ser AAAA-MM" >&2; exit 1
+          fi
           FLAG=""
-          if [ "${{ github.event.inputs.enviar }}" = "false" ]; then FLAG="--sin-enviar"; fi
-          mvn -B -q compile exec:java -Dexec.args="${{ github.event.inputs.mes }} $FLAG"
+          if [ "$ENVIAR" = "false" ]; then FLAG="--sin-enviar"; fi
+          mvn -B -q compile exec:java -Dexec.args="$MES $FLAG"
       - uses: actions/upload-artifact@v4
         with:
           name: informe-word

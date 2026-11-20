@@ -72,9 +72,15 @@ private enum class Pantalla { INICIO, INVENTARIO, INFORME, ESCANER }
  *
  * @param config conexión a Supabase. Si es null la app funciona en modo demostración,
  * con datos de ejemplo que no se guardan.
+ * @param alIniciarSesion se ejecuta cada vez que hay un usuario con sesión; recibe una función
+ * que da su token de acceso vigente (p. ej. para registrar el token de notificaciones).
  */
 @Composable
-fun App(config: SupabaseConfig? = null, almacenSesion: AlmacenSesion? = null) {
+fun App(
+    config: SupabaseConfig? = null,
+    almacenSesion: AlmacenSesion? = null,
+    alIniciarSesion: (suspend (tokenSesion: suspend () -> String?) -> Unit)? = null,
+) {
     NeveraTheme {
         if (config == null) {
             val viewModel = viewModel {
@@ -97,6 +103,7 @@ fun App(config: SupabaseConfig? = null, almacenSesion: AlmacenSesion? = null) {
         if (usuario == null) {
             LoginScreen(onEntrar = auth::iniciarSesion)
         } else {
+            LaunchedEffect(usuario.email) { alIniciarSesion?.invoke(auth::tokenActual) }
             // Un ViewModel por usuario: al cerrar sesión no queda ningún dato en memoria.
             val viewModel = viewModel(key = usuario.email) {
                 val cliente = crearSupabaseClient(config, token = auth::tokenActual)

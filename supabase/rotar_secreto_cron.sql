@@ -1,0 +1,15 @@
+-- =====================================================================
+-- APLICADO el 2026-11-20 (migración "secreto_cron_en_vault"). Solo como referencia.
+-- Para rotar el secreto otra vez:
+--   1. Edge Functions > Secrets: cambia CRON_SECRET por un valor nuevo.
+--   2. Actualiza Vault con el mismo valor (los avisos fallarán entre 1 y 2):
+--        select vault.update_secret(
+--          (select id from vault.secrets where name = 'cron_secret'), 'NUEVO_VALOR');
+--   3. Prueba (la respuesta [400] con token falso es correcta; 401 = secretos distintos):
+--        select net.http_post(
+--          url := 'https://TU-PROYECTO.supabase.co/functions/v1/send-push',
+--          headers := jsonb_build_object('Content-Type','application/json','x-cron-secret', public.secreto_cron()),
+--          body := jsonb_build_object('title','prueba','body','prueba','token','token-no-valido'));
+-- Las funciones secreto_cron() y notificar_* están definidas en schema.sql.
+-- No subas el valor real al repositorio.
+-- =====================================================================
