@@ -73,3 +73,201 @@ create policy "lista_compra_propia" on public.lista_compra
 
 -- ---------- Sin gluten (ejecutar si la tabla ya existía) ----------
 alter table public.alimentos add column if not exists sin_gluten boolean not null default false;
+
+-- ---------- Avisos de caducidad (columnas de control) ----------
+alter table public.alimentos add column if not exists notificado_4d boolean default false;
+alter table public.alimentos add column if not exists notificado_2d boolean default false;
+
+-- ---------- Gastos e informe mensual ----------
+create table if not exists public.gastos (
+    id          uuid primary key default gen_random_uuid(),
+    user_id     uuid not null default auth.uid() references auth.users (id),
+    fecha       date not null default current_date,
+    total       numeric not null check (total >= 0),
+    created_at  timestamptz not null default now()
+);
+create index if not exists gastos_user_fecha_idx on public.gastos (user_id, fecha);
+
+create table if not exists public.compras_lineas (
+    id          uuid primary key default gen_random_uuid(),
+    user_id     uuid not null default auth.uid() references auth.users (id),
+    fecha       date not null,
+    nombre      text not null,
+    unidades    integer not null default 1 check (unidades > 0),
+    importe     numeric not null check (importe >= 0),
+    created_at  timestamptz not null default now()
+);
+create index if not exists compras_lineas_fecha_idx on public.compras_lineas (fecha);
+
+alter table public.gastos         enable row level security;
+alter table public.compras_lineas enable row level security;
+
+drop policy if exists "gastos_propios" on public.gastos;
+create policy "gastos_propios" on public.gastos
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
+
+drop policy if exists "compras_lineas_propias" on public.compras_lineas;
+create policy "compras_lineas_propias" on public.compras_lineas
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
+
+-- ---------- Notificaciones push ----------
+-- Sin políticas a propósito: solo se escribe con registrar_token() y solo lee la función edge.
+create table if not exists public.device_tokens (
+    token       text primary key,
+    created_at  timestamptz default now()
+);
+alter table public.device_tokens enable row level security;
+
+create or replace function public.registrar_token(t text)
+returns void language sql security definer set search_path to 'public' as $$
+    insert into public.device_tokens (token) values (t) on conflict do nothing
+$$;
+
+-- Clave privada (p. ej. 'informe_clave'). Sin políticas: no es accesible desde la API.
+create table if not exists public.config_privada (
+    clave  text primary key,
+    valor  text not null
+);
+alter table public.config_privada enable row level security;
+-- insert into public.config_privada (clave, valor) values ('informe_clave', 'CLAVE_LARGA_ALEATORIA');
+
+create or replace function public.texto_informe_mensual(p_fecha date default current_date)
+returns text language sql stable security definer set search_path to 'public' as $$
+  with m as (select date_trunc('month', p_fecha)::date as ini),
+  act as (
+    select coalesce(sum(g.total), 0) as t, count(*) as n
+    from public.gastos g, m
+    where g.fecha >= m.ini and g.fecha < (m.ini + interval '1 month')
+  ),
+  ant as (
+    select coalesce(sum(g.total), 0) as t
+    from public.gastos g, m
+    where g.fecha >= (m.ini - interval '1 month') and g.fecha < m.ini
+  )
+  select 'Has gastado ' || replace(to_char(act.t, 'FM999999990.00'), '.', ',') || ' € en ' || act.n
+         || case when act.n = 1 then ' compra' else ' compras' end
+         || case when ant.t > 0
+                 then ' (' || case when act.t >= ant.t then '+' else '' end
+                      || round((act.t - ant.t) / ant.t * 100) || ' % respecto al mes anterior)'
+                 else '' end
+  from act, ant;
+$$;
+
+create or replace function public.datos_informe_mensual(p_mes date, p_clave text)
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  ini date := date_trunc('month', p_mes)::date;
+  fin date := (date_trunc('month', p_mes) + interval '1 month')::date;
+  ant date := (date_trunc('month', p_mes) - interval '1 month')::date;
+  prod jsonb;
+begin
+  if p_clave is distinct from (select valor from config_privada where clave = 'informe_clave') then
+    raise exception 'no autorizado';
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object('nombre', nombre, 'unidades', uds, 'gastado', gastado,
+                                               'precio_unidad', round(gastado / uds, 2))), '[]'::jsonb)
+    into prod
+  from (select upper(btrim(nombre)) nombre, sum(unidades) uds, sum(importe) gastado
+        from compras_lineas where fecha >= ini and fecha < fin group by 1) p;
+
+  return jsonb_build_object(
+    'mes', to_char(ini, 'YYYY-MM'),
+    'total', coalesce((select sum(total) from gastos where fecha >= ini and fecha < fin), 0),
+    'compras', (select count(*) from gastos where fecha >= ini and fecha < fin),
+    'total_anterior', coalesce((select sum(total) from gastos where fecha >= ant and fecha < ini), 0),
+    'compra_max', coalesce((select max(total) from gastos where fecha >= ini and fecha < fin), 0),
+    'gastos', coalesce((select jsonb_agg(jsonb_build_object('fecha', fecha, 'total', total) order by fecha)
+                        from gastos where fecha >= ini and fecha < fin), '[]'::jsonb),
+    'anadidos', (select count(*) from alimentos where fecha_registro >= ini and fecha_registro < fin),
+    'por_categoria', coalesce((select jsonb_agg(jsonb_build_object('categoria', categoria, 'n', n) order by n desc)
+                        from (select coalesce(categoria,'OTROS') categoria, count(*) n from alimentos
+                              where fecha_registro >= ini and fecha_registro < fin group by 1) c), '[]'::jsonb),
+    'caducan_pronto', coalesce((select jsonb_agg(jsonb_build_object('nombre', nombre, 'fecha', fecha_caducidad) order by fecha_caducidad)
+                        from alimentos where fecha_caducidad is not null and fecha_caducidad <= current_date + 7), '[]'::jsonb),
+    'en_inventario', (select count(*) from alimentos),
+    'productos_n', (select count(*) from compras_lineas where fecha >= ini and fecha < fin),
+    'mas_comprados', coalesce((select jsonb_agg(x) from (select x from jsonb_array_elements(prod) x
+                        order by (x->>'unidades')::int desc, x->>'nombre' limit 5) t), '[]'::jsonb),
+    'menos_comprados', coalesce((select jsonb_agg(x) from (select x from jsonb_array_elements(prod) x
+                        order by (x->>'unidades')::int asc, x->>'nombre' limit 5) t), '[]'::jsonb),
+    'mas_caros', coalesce((select jsonb_agg(x) from (select x from jsonb_array_elements(prod) x
+                        order by (x->>'precio_unidad')::numeric desc, x->>'nombre' limit 5) t), '[]'::jsonb),
+    'mas_baratos', coalesce((select jsonb_agg(x) from (select x from jsonb_array_elements(prod) x
+                        where (x->>'precio_unidad')::numeric > 0
+                        order by (x->>'precio_unidad')::numeric asc, x->>'nombre' limit 5) t), '[]'::jsonb)
+  );
+end $$;
+
+-- ---------- Avisos programados (pg_cron + pg_net) ----------
+-- Requiere las extensiones pg_cron y pg_net (Database > Extensions) y la función edge
+-- "send-push". Sustituye TU_SECRETO_CRON por el mismo valor que valida esa función.
+-- No subas el secreto real al repositorio.
+create or replace function public.notificar_caducidad()
+returns void language plpgsql security definer set search_path to 'public' as $$
+declare r record;
+begin
+  for r in select id, nombre, (fecha_caducidad - current_date) as dias
+           from public.alimentos
+           where fecha_caducidad between current_date and current_date + 4
+             and not coalesce(notificado_4d, false)
+  loop
+    perform net.http_post(
+      url := 'https://TU-PROYECTO.supabase.co/functions/v1/send-push',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'TU_SECRETO_CRON'),
+      body := jsonb_build_object('title', 'Caduca pronto', 'body', r.nombre || ' caduca en ' || r.dias || ' dias'));
+    update public.alimentos set notificado_4d = true where id = r.id;
+  end loop;
+end $$;
+
+create or replace function public.notificar_caducidad_2d()
+returns void language plpgsql security definer set search_path to 'public' as $$
+declare r record;
+begin
+  for r in select id, nombre, (fecha_caducidad - current_date) as dias
+           from public.alimentos
+           where fecha_caducidad between current_date and current_date + 2
+             and not coalesce(notificado_2d, false)
+  loop
+    perform net.http_post(
+      url := 'https://TU-PROYECTO.supabase.co/functions/v1/send-push',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'TU_SECRETO_CRON'),
+      body := jsonb_build_object('title', 'Caduca muy pronto', 'body', r.nombre || ' caduca en ' || r.dias || ' dias'));
+    update public.alimentos set notificado_2d = true where id = r.id;
+  end loop;
+end $$;
+
+create or replace function public.notificar_informe_mensual(p_forzar boolean default false)
+returns void language plpgsql security definer set search_path to 'public' as $$
+declare
+  secreto text;
+  nombre_mes text;
+begin
+  if not p_forzar and extract(day from current_date + 1) <> 1 then
+    return;
+  end if;
+  if not exists (select 1 from public.gastos where fecha >= date_trunc('month', current_date)::date) then
+    return; -- sin compras este mes no hay informe
+  end if;
+
+  -- Mismo secreto que las notificaciones de caducidad (se lee de su definición)
+  select substring(pg_get_functiondef('public.notificar_caducidad'::regproc) from 'x-cron-secret'', ''([^'']+)''')
+    into secreto;
+
+  nombre_mes := (array['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'])[extract(month from current_date)::int];
+
+  perform net.http_post(
+    url := 'https://TU-PROYECTO.supabase.co/functions/v1/send-push',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', secreto),
+    body := jsonb_build_object('title', 'Informe de ' || nombre_mes, 'body', public.texto_informe_mensual(current_date))
+  );
+end $$;
+
+-- Tareas programadas (descomenta si aún no existen):
+-- select cron.schedule('caducidad-diaria', '0 8 * * *',  'select public.notificar_caducidad()');
+-- select cron.schedule('caducidad-2d',     '0 8 * * *',  'select public.notificar_caducidad_2d()');
+-- select cron.schedule('informe-mensual',  '0 18 * * *', 'select public.notificar_informe_mensual()');
