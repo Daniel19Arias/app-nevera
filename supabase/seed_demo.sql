@@ -1,6 +1,8 @@
 -- =====================================================================
 -- Datos de ejemplo (los mismos del prototipo). OPCIONAL.
 -- Ejecuta antes supabase/schema.sql. Las fechas son relativas a HOY.
+-- Desde el SQL Editor no hay sesión: estas filas quedan sin user_id (ocultas por RLS)
+-- hasta que las asignes con el UPDATE comentado en schema.sql (sección Seguridad).
 -- Si lo ejecutas dos veces tendrás los productos duplicados.
 -- =====================================================================
 

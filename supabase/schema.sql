@@ -35,29 +35,41 @@ create table if not exists public.lista_compra (
 );
 
 -- ---------- Seguridad (Row Level Security) ----------
--- La app todavía no tiene inicio de sesión, así que se permite el acceso con la
--- clave pública (rol "anon"). IMPORTANTE: quien tenga esa clave podría leer y
--- modificar estas tablas. Vale para un prototipo personal; antes de publicar la
--- app hay que añadir Supabase Auth y una columna user_id con políticas por usuario.
+-- Cada fila pertenece a un usuario de Supabase Auth (user_id). Las políticas solo
+-- dejan ver y modificar las filas propias, y el rol "anon" (la clave pública que
+-- va dentro de la app) ya no tiene acceso a estas tablas.
+-- user_id se rellena solo con el usuario de la sesión (auth.uid()) al insertar.
+alter table public.alimentos    add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
+alter table public.lista_compra add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
+
+create index if not exists alimentos_user_id_idx    on public.alimentos (user_id);
+create index if not exists lista_compra_user_id_idx on public.lista_compra (user_id);
+
 alter table public.alimentos    enable row level security;
 alter table public.lista_compra enable row level security;
 
-drop policy if exists "acceso_anon_alimentos" on public.alimentos;
-create policy "acceso_anon_alimentos" on public.alimentos
-    for all to anon using (true) with check (true);
-
+-- Políticas antiguas (acceso abierto) fuera.
+drop policy if exists "acceso_anon_alimentos"    on public.alimentos;
 drop policy if exists "acceso_anon_lista_compra" on public.lista_compra;
-create policy "acceso_anon_lista_compra" on public.lista_compra
-    for all to anon using (true) with check (true);
-
--- Usuarios con login (Supabase Auth): sus peticiones llevan el rol `authenticated`.
-drop policy if exists "acceso_auth_alimentos" on public.alimentos;
-create policy "acceso_auth_alimentos" on public.alimentos
-    for all to authenticated using (true) with check (true);
-
+drop policy if exists "acceso_auth_alimentos"    on public.alimentos;
 drop policy if exists "acceso_auth_lista_compra" on public.lista_compra;
-create policy "acceso_auth_lista_compra" on public.lista_compra
-    for all to authenticated using (true) with check (true);
+
+drop policy if exists "alimentos_propios" on public.alimentos;
+create policy "alimentos_propios" on public.alimentos
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
+
+drop policy if exists "lista_compra_propia" on public.lista_compra;
+create policy "lista_compra_propia" on public.lista_compra
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
+
+-- Filas que ya existían antes de añadir user_id: quedan ocultas por RLS hasta que
+-- se asignen. Ejecuta esto UNA vez, con tu email (descomenta las líneas):
+--   update public.alimentos    set user_id = (select id from auth.users where email = 'TU_EMAIL') where user_id is null;
+--   update public.lista_compra set user_id = (select id from auth.users where email = 'TU_EMAIL') where user_id is null;
 
 -- ---------- Sin gluten (ejecutar si la tabla ya existía) ----------
 alter table public.alimentos add column if not exists sin_gluten boolean not null default false;
