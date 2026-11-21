@@ -148,6 +148,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             estado = estado,
                             onConsumir = viewModel::consumir,
                             onLeerFecha = { alimentoFecha = it },
+                            onMover = { alimento, ubicacion -> viewModel.moverA(alimento.id, ubicacion) },
                             onCerrarSesion = onCerrarSesion,
                         )
                         Pantalla.INFORME -> InformeScreen(
@@ -193,8 +194,8 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                         pantalla = Pantalla.INICIO
                     },
                     onCodigoDetectado = viewModel::escanearCodigo,
-                    onAnadirBorrador = { cantidad, dias ->
-                        viewModel.confirmarBorrador(cantidad, dias)
+                    onAnadirBorrador = { cantidad, dias, ubicacion ->
+                        viewModel.confirmarBorrador(cantidad, dias, ubicacion)
                         pantalla = Pantalla.INVENTARIO
                     },
                     onTicketLeyendo = viewModel::ticketLeyendo,

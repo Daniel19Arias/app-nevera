@@ -7,6 +7,9 @@ import com.example.appnevera.domain.gastos.estadoPresupuesto
 import com.example.appnevera.domain.gastos.formatearEuros
 import com.example.appnevera.domain.gastos.resumenDe
 import com.example.appnevera.domain.model.Retirada
+import com.example.appnevera.domain.model.Ubicacion
+import com.example.appnevera.domain.model.claveUbicacion
+import com.example.appnevera.domain.model.sugerirUbicacion
 import com.example.appnevera.domain.repository.AjustesRepository
 import com.example.appnevera.domain.repository.RetiradaRepository
 import androidx.lifecycle.ViewModel
@@ -143,7 +146,7 @@ class InventarioViewModel(
         borrador.value = Borrador.Buscando
         escaneoJob = viewModelScope.launch {
             borrador.value = try {
-                Borrador.Listo(remoto.obtenerProductoPorCodigo(codigo))
+                Borrador.Listo(conUbicacionAprendida(remoto.obtenerProductoPorCodigo(codigo)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -153,14 +156,18 @@ class InventarioViewModel(
     }
 
     /** Añade el borrador a la nevera con la cantidad y los días de caducidad elegidos. */
-    fun confirmarBorrador(cantidad: Int, diasHastaCaducidad: Int) {
+    fun confirmarBorrador(cantidad: Int, diasHastaCaducidad: Int, ubicacion: Ubicacion = Ubicacion.NEVERA) {
         val listo = borrador.value as? Borrador.Listo ?: return
         val alimento = listo.alimento.copy(
             cantidad = if (cantidad == 1) "1 ud" else "$cantidad uds",
             fechaCaducidad = hoy().plus(DatePeriod(days = diasHastaCaducidad)),
+            ubicacion = ubicacion,
         )
         borrador.value = Borrador.Ninguno
-        guardando { incorporar(listOf(alimento)) }
+        guardando {
+            incorporar(listOf(alimento))
+            recordarCambiosDeUbicacion(listOf(alimento))
+        }
     }
 
     fun descartarBorrador() {
@@ -186,7 +193,8 @@ class InventarioViewModel(
         ticket.value = if (resultado.lineas.isEmpty()) {
             EstadoTicket.Error("No encontramos alimentos en el ticket. Asegúrate de que se vea entero y bien enfocado.", filas)
         } else {
-            EstadoTicket.Listo(resultado.lineas, resultado.total, filas, resultado.totalImporte)
+            val lineas = resultado.lineas.map { it.copy(alimento = conUbicacionAprendida(it.alimento)) }
+            EstadoTicket.Listo(lineas, resultado.total, filas, resultado.totalImporte)
         }
     }
 
@@ -215,6 +223,7 @@ class InventarioViewModel(
                     gasto?.let { gastos.anadir(it) }
                     nuevos = incorporar(alimentos)
                     gastos.anadirLineas(lineas)
+                    recordarCambiosDeUbicacion(alimentos)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     nuevos.forEach { runCatching { repositorio.eliminar(it.id) } }
@@ -250,6 +259,53 @@ class InventarioViewModel(
             val alimento = repositorio.obtenerPorId(id) ?: return@guardando
             repositorio.actualizar(alimento.copy(fechaCaducidad = fecha))
             mensaje.value = "Fecha de caducidad actualizada"
+        }
+    }
+
+    /**
+     * Cambia un alimento de sitio. Al pasarlo al congelador o a la despensa la caducidad se amplía
+     * hasta la vida útil de ese sitio (nunca se acorta). Recuerda la elección para la próxima compra.
+     */
+    fun moverA(id: String, ubicacion: Ubicacion) {
+        guardando {
+            val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            if (alimento.ubicacion == ubicacion) return@guardando
+            val minima = hoy().plus(DatePeriod(days = ubicacion.diasMinimos))
+            val ampliar = ubicacion.diasMinimos > 0 && alimento.fechaCaducidad < minima
+            repositorio.actualizar(
+                alimento.copy(ubicacion = ubicacion, fechaCaducidad = if (ampliar) minima else alimento.fechaCaducidad),
+            )
+            recordarUbicacion(alimento.nombre, ubicacion)
+            mensaje.value = "Movido a ${ubicacion.etiqueta}" + if (ampliar) ". Caducidad ampliada" else ""
+        }
+    }
+
+    /** Aplica la ubicación que el usuario eligió otras veces para este producto, si la hay. */
+    private fun conUbicacionAprendida(alimento: Alimento): Alimento {
+        val aprendida = ajustes.observarUbicaciones().value[claveUbicacion(alimento.nombre)] ?: return alimento
+        if (aprendida == alimento.ubicacion) return alimento
+        val dias = aprendida.diasVidaUtil(alimento.categoria)
+        return alimento.copy(ubicacion = aprendida, fechaCaducidad = hoy().plus(DatePeriod(days = dias)))
+    }
+
+    /** Recuerda las ubicaciones que el usuario cambió respecto a la sugerida (o a la aprendida). */
+    private suspend fun recordarCambiosDeUbicacion(alimentos: List<Alimento>) {
+        val aprendidas = ajustes.observarUbicaciones().value
+        for (a in alimentos) {
+            val clave = claveUbicacion(a.nombre)
+            val sugerida = aprendidas[clave] ?: sugerirUbicacion(a.nombre, a.categoria)
+            if (a.ubicacion != sugerida) recordarUbicacion(a.nombre, a.ubicacion)
+        }
+    }
+
+    /** Guardar la preferencia es secundario: si falla (sin conexión) no se interrumpe lo que se estaba haciendo. */
+    private suspend fun recordarUbicacion(nombre: String, ubicacion: Ubicacion) {
+        try {
+            ajustes.recordarUbicacion(claveUbicacion(nombre), ubicacion)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // se volverá a sugerir la ubicación por defecto
         }
     }
 

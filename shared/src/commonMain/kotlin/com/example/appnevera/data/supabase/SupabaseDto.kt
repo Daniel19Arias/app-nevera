@@ -3,6 +3,7 @@ package com.example.appnevera.data.supabase
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.ItemCompra
+import com.example.appnevera.domain.model.Ubicacion
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -19,6 +20,7 @@ internal data class AlimentoDto(
     @SerialName("imagen_url") val imagenUrl: String? = null,
     val cantidad: String = "1 ud",
     @SerialName("sin_gluten") val sinGluten: Boolean = false,
+    val ubicacion: Ubicacion = Ubicacion.NEVERA,
 )
 
 internal fun AlimentoDto.aDominio() = Alimento(
@@ -31,6 +33,7 @@ internal fun AlimentoDto.aDominio() = Alimento(
     imagenUrl = imagenUrl,
     cantidad = cantidad,
     sinGluten = sinGluten,
+    ubicacion = ubicacion,
 )
 
 internal fun Alimento.aDto() = AlimentoDto(
@@ -43,6 +46,7 @@ internal fun Alimento.aDto() = AlimentoDto(
     imagenUrl = imagenUrl,
     cantidad = cantidad,
     sinGluten = sinGluten,
+    ubicacion = ubicacion,
 )
 
 /** Fila de la tabla `lista_compra`. */

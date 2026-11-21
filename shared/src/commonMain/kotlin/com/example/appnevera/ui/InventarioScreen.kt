@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.domain.model.unidades
 import com.example.appnevera.presentation.InventarioUiState
@@ -47,15 +48,18 @@ fun InventarioScreen(
     estado: InventarioUiState,
     onConsumir: (id: String, reponer: Boolean, unidades: Int) -> Unit,
     onLeerFecha: (Alimento) -> Unit,
+    onMover: (Alimento, Ubicacion) -> Unit,
     modifier: Modifier = Modifier,
     onCerrarSesion: (() -> Unit)? = null,
 ) {
     val c = Nevera.colores
     var filtro by remember { mutableStateOf<Categoria?>(null) }
+    var sitio by remember { mutableStateOf<Ubicacion?>(null) }
     var abierto by remember { mutableStateOf<String?>(null) }
 
-    val grupos = remember(estado.alimentos) {
+    val grupos = remember(estado.alimentos, sitio) {
         estado.alimentos
+            .filter { sitio == null || it.ubicacion == sitio }
             .groupBy { it.categoria }
             .map { (categoria, lista) -> categoria to lista.sortedBy { it.fechaCaducidad } }
             .sortedBy { (_, lista) -> lista.first().fechaCaducidad }
@@ -101,6 +105,19 @@ fun InventarioScreen(
         item {
             Row(
                 modifier = Modifier
+                    .padding(top = 4.dp, bottom = 8.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Chip("Todo", seleccionado = sitio == null) { sitio = null }
+                Ubicacion.entries.forEach { u ->
+                    val n = estado.alimentos.count { it.ubicacion == u }
+                    Chip("${u.etiqueta} ($n)", seleccionado = sitio == u) { sitio = u }
+                }
+            }
+            Row(
+                modifier = Modifier
                     .padding(top = 4.dp)
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
@@ -121,6 +138,17 @@ fun InventarioScreen(
                     color = c.muted,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 32.dp),
+                )
+            }
+        }
+
+        if (visibles.isEmpty() && estado.alimentos.isNotEmpty()) {
+            item {
+                Text(
+                    text = "No hay productos en ${sitio?.etiqueta?.lowercase() ?: "esta vista"}.",
+                    color = c.muted,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                 )
             }
         }
@@ -169,6 +197,7 @@ fun InventarioScreen(
                                 abierto = null
                                 onLeerFecha(alimento)
                             },
+                            onMover = { ubicacion -> onMover(alimento, ubicacion) },
                         )
                     }
                 }
@@ -202,6 +231,7 @@ private fun FilaAlimento(
     onClick: () -> Unit,
     onConsumir: (reponer: Boolean, unidades: Int) -> Unit,
     onLeerFecha: () -> Unit,
+    onMover: (Ubicacion) -> Unit,
 ) {
     val c = Nevera.colores
     val dias = alimento.diasRestantes(estado.hoy)
@@ -228,7 +258,9 @@ private fun FilaAlimento(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${alimento.cantidad} · ${fechaCorta(alimento.fechaCaducidad)}" + if (alimento.sinGluten) " · Sin gluten" else "",
+                    text = "${alimento.cantidad} · ${fechaCorta(alimento.fechaCaducidad)}" +
+                        (if (alimento.ubicacion != Ubicacion.NEVERA) " · ${alimento.ubicacion.etiqueta}" else "") +
+                        if (alimento.sinGluten) " · Sin gluten" else "",
                     color = c.muted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
@@ -271,6 +303,14 @@ private fun FilaAlimento(
                     borde = c.line,
                     modifier = Modifier.weight(1f),
                 ) { onConsumir(false, aConsumir) }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Guardado en", color = c.muted, fontSize = 13.sp)
+                SelectorUbicacion(alimento.ubicacion, onMover)
             }
             BotonAccion(
                 texto = "Volver a leer la fecha de caducidad",
