@@ -23,8 +23,10 @@ android {
         applicationId = "com.example.appnevera"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        // El CI de distribución pone el número de ejecución: cada APK es más nuevo que el anterior y Android deja actualizar encima.
+        val numeroVersion = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+        versionCode = numeroVersion
+        versionName = "1.$numeroVersion"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -32,12 +34,24 @@ android {
         buildConfigField("String", "SUPABASE_KEY", "\"${secreto("supabase.key")}\"")
     }
 
+    // Firma de distribución: solo existe en el CI (variables de entorno con el keystore guardado como secreto).
+    val ficheroClave = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (ficheroClave != null) {
+            create("distribucion") {
+                storeFile = file(ficheroClave)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
+            // Sin R8: no hay reglas de conservación para Ktor/serialización/ML Kit y no se puede probar aquí;
+            // el APK pesa más pero no se rompe en el móvil.
+            if (ficheroClave != null) signingConfig = signingConfigs.getByName("distribucion")
         }
     }
     compileOptions {
