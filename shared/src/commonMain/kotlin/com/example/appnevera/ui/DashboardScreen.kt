@@ -50,6 +50,7 @@ fun DashboardScreen(
     onAlternarCompra: (String) -> Unit,
     onQuitarCompra: (String) -> Unit,
     onVaciarComprados: () -> Unit,
+    onAnadirSugerencia: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
@@ -141,6 +142,44 @@ fun DashboardScreen(
             onQuitar = onQuitarCompra,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
+        val sugerencias = estado.sugerencias
+        if (sugerencias.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Suele hacerte falta",
+                color = c.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().tarjeta()) {
+                sugerencias.take(5).forEachIndexed { indice, sug ->
+                    if (indice > 0) HorizontalDivider(color = c.line)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAnadirSugerencia(sug.nombre) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(sug.nombre, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Consumido ${sug.veces} veces", color = c.muted, fontSize = 12.sp)
+                        }
+                        Text(
+                            text = "+ Añadir",
+                            color = c.brand,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.clip(CircleShape).background(c.soft).padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
         val comprados = estado.compra.count { it.marcado }
         if (comprados > 0) {
             Spacer(Modifier.height(12.dp))

@@ -358,6 +358,15 @@ class InventarioViewModel(
         }
     }
 
+    /** Añade a la lista de la compra un producto sugerido por frecuencia. */
+    fun anadirSugerencia(nombre: String) {
+        guardando {
+            if (compras.observar().first().none { claveUbicacion(it.nombre) == claveUbicacion(nombre) }) {
+                compras.anadir(ItemCompra(id = nuevoId(), nombre = nombre, nota = "Lo consumes a menudo"))
+            }
+        }
+    }
+
     fun alternarCompra(id: String) {
         guardando { compras.alternarMarcado(id) }
     }

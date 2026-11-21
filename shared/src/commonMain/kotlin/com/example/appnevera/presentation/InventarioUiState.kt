@@ -1,5 +1,7 @@
 package com.example.appnevera.presentation
 
+import com.example.appnevera.domain.compra.Sugerencia
+import com.example.appnevera.domain.compra.sugerenciasDeCompra
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Gasto
 import com.example.appnevera.domain.model.Retirada
@@ -28,4 +30,8 @@ data class InventarioUiState(
     /** Alimentos caducados o que caducan en los próximos [UMBRAL_PROXIMO_DIAS] días. */
     val proximosACaducar: List<Alimento>
         get() = alimentos.filter { it.diasRestantes(hoy) <= UMBRAL_PROXIMO_DIAS }
+
+    /** Productos que consumes a menudo y no tienes, para añadirlos a la compra de un toque. */
+    val sugerencias: List<Sugerencia>
+        get() = sugerenciasDeCompra(retiradas, alimentos, compra, hoy)
 }

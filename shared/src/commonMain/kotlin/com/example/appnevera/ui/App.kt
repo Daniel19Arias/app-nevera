@@ -165,6 +165,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onAlternarCompra = viewModel::alternarCompra,
                             onQuitarCompra = viewModel::quitarDeCompra,
                             onVaciarComprados = viewModel::vaciarComprados,
+                            onAnadirSugerencia = viewModel::anadirSugerencia,
                         )
                     }
                     // Dentro del área de contenido: queda siempre encima de la barra, crezca lo que crezca el texto
