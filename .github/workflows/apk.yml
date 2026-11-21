@@ -1,0 +1,76 @@
+name: APK
+
+# Compila un APK firmado en cada fusión a main y lo publica como Release.
+# Cada móvil lo descarga e instala encima de la versión anterior, sin cable ni ordenador.
+# Sin los secretos configurados (docs/distribucion.md) se salta sin fallar.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    name: APK firmado
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - name: Comprobar secretos
+        id: secretos
+        run: |
+          faltan=""
+          for v in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD GOOGLE_SERVICES_B64 SUPABASE_URL SUPABASE_KEY; do
+            [ -n "${!v}" ] || faltan="$faltan $v"
+          done
+          if [ -n "$faltan" ]; then
+            echo "::warning::APK omitido, faltan secretos:$faltan (ver docs/distribucion.md)"
+            echo "listo=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "listo=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secretos.outputs.listo == 'true'
+      - uses: actions/setup-java@v4
+        if: steps.secretos.outputs.listo == 'true'
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.secretos.outputs.listo == 'true'
+      - name: Preparar claves y configuración
+        if: steps.secretos.outputs.listo == 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "$GOOGLE_SERVICES_B64" | base64 -d > app/google-services.json
+          printf 'supabase.url=%s\nsupabase.key=%s\n' "$SUPABASE_URL" "$SUPABASE_KEY" > secrets.properties
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Compilar APK
+        if: steps.secretos.outputs.listo == 'true'
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+      - name: Publicar Release
+        if: steps.secretos.outputs.listo == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          cp "$apk" Frescor.apk
+          gh release create "v1.${{ github.run_number }}" Frescor.apk \
+            --title "Frescor 1.${{ github.run_number }}" \
+            --notes "Compilado desde ${{ github.sha }}" --latest
