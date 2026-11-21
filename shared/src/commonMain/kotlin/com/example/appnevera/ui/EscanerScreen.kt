@@ -95,7 +95,7 @@ private const val FOTOGRAMAS_ESTABLES_TICKET = 3
 private enum class ModoEscaner { BARRAS, TICKET }
 private enum class FaseEscaner { BUSCANDO, DETECTADO }
 
-private val FONDO_CAMARA = Color(0xFF0A130F)
+internal val FONDO_CAMARA = Color(0xFF0A130F)
 
 /**
  * Escáner con la cámara real. En modo código de barras lee EAN/UPC y resuelve el producto
@@ -114,6 +114,7 @@ fun EscanerScreen(
     onTicketLeido: (List<String>?) -> Unit,
     onDescartarTicket: () -> Unit,
     onAnadirTicket: (List<Alimento>, Double?, List<LineaCompra>) -> Unit,
+    onGuardarSoloGasto: (Double) -> Unit,
 ) {
     val c = Nevera.colores
     var modo by remember { mutableStateOf(ModoEscaner.BARRAS) }
@@ -416,6 +417,7 @@ fun EscanerScreen(
                             apuntandoFecha = true
                         },
                         onAnadir = onAnadirTicket,
+                        onSoloGasto = onGuardarSoloGasto,
                     )
                 }
             }
@@ -435,7 +437,7 @@ fun EscanerScreen(
 }
 
 @Composable
-private fun MarcoEscaneo(colorMarco: Color, escaneando: Boolean, colorLinea: Color) {
+internal fun MarcoEscaneo(colorMarco: Color, escaneando: Boolean, colorLinea: Color) {
     val transicion = rememberInfiniteTransition()
     val progreso by transicion.animateFloat(
         initialValue = 0.06f,
@@ -669,6 +671,7 @@ private fun HojaTicket(
     fechas: Map<Int, LocalDate>,
     onEscanearFecha: (Int) -> Unit,
     onAnadir: (List<Alimento>, Double?, List<LineaCompra>) -> Unit,
+    onSoloGasto: (Double) -> Unit,
 ) {
     val c = Nevera.colores
     when (estado) {
@@ -850,6 +853,16 @@ private fun HojaTicket(
                     habilitado = total > 0,
                 )
             }
+            // Solo el total para el informe, sin meter ningún producto en la nevera
+            val soloGasto = ParserTicket.importeDeTexto(textoGasto)?.takeIf { it > 0.0 }
+            if (soloGasto != null) {
+                Spacer(Modifier.height(10.dp))
+                BotonSecundario(
+                    "Solo guardar el gasto (${formatearEuros(soloGasto)})",
+                    { onSoloGasto(soloGasto) },
+                    Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -868,7 +881,7 @@ private fun FilaDato(titulo: String, contenido: @Composable () -> Unit) {
 }
 
 @Composable
-private fun BotonPrimario(
+internal fun BotonPrimario(
     texto: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -888,7 +901,7 @@ private fun BotonPrimario(
 }
 
 @Composable
-private fun BotonSecundario(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun BotonSecundario(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Nevera.colores
     val forma = RoundedCornerShape(16.dp)
     Box(

@@ -282,3 +282,20 @@ end $$;
 -- select cron.schedule('caducidad-diaria', '0 8 * * *',  'select public.notificar_caducidad()');
 -- select cron.schedule('caducidad-2d',     '0 8 * * *',  'select public.notificar_caducidad_2d()');
 -- select cron.schedule('informe-mensual',  '0 18 * * *', 'select public.notificar_informe_mensual()');
+
+-- Si cambia la fecha de caducidad (p. ej. al volver a leerla con la cámara), los avisos
+-- de caducidad vuelven a poder enviarse para la fecha nueva.
+create or replace function public.reiniciar_avisos_caducidad()
+returns trigger language plpgsql set search_path to 'public' as $$
+begin
+  if new.fecha_caducidad is distinct from old.fecha_caducidad then
+    new.notificado_4d := false;
+    new.notificado_2d := false;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists alimentos_reiniciar_avisos on public.alimentos;
+create trigger alimentos_reiniciar_avisos
+    before update of fecha_caducidad on public.alimentos
+    for each row execute function public.reiniciar_avisos_caducidad();

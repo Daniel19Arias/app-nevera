@@ -206,6 +206,30 @@ class InventarioViewModel(
         }
     }
 
+    /** Guarda solo el total de un ticket como gasto del día, sin añadir ningún producto a la nevera. */
+    fun anadirSoloGasto(total: Double) {
+        if (total <= 0.0 || anadiendoTicket) return
+        anadiendoTicket = true
+        guardando {
+            try {
+                gastos.anadir(Gasto(id = nuevoId(), fecha = hoy(), total = total))
+                ticket.value = EstadoTicket.Ninguno
+                mensaje.value = "Gasto guardado en el informe"
+            } finally {
+                anadiendoTicket = false
+            }
+        }
+    }
+
+    /** Cambia la fecha de caducidad de un alimento (p. ej. tras volver a leerla con la cámara). */
+    fun actualizarFecha(id: String, fecha: LocalDate) {
+        guardando {
+            val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            repositorio.actualizar(alimento.copy(fechaCaducidad = fecha))
+            mensaje.value = "Fecha de caducidad actualizada"
+        }
+    }
+
     /** Quita un gasto del informe (p. ej. si se guardó un total mal leído). */
     fun eliminarGasto(id: String) {
         guardando { gastos.eliminar(id) }

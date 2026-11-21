@@ -59,6 +59,7 @@ import com.example.appnevera.data.supabase.InventarioRepositorySupabase
 import com.example.appnevera.data.supabase.SupabaseConfig
 import com.example.appnevera.data.supabase.crearSupabaseClient
 import com.example.appnevera.domain.model.fechaDeHoy
+import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.presentation.InventarioViewModel
 import com.example.appnevera.presentation.alimentosDemo
 import com.example.appnevera.presentation.compraDemo
@@ -124,6 +125,8 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
     val c = Nevera.colores
     val estado by viewModel.uiState.collectAsState()
     var pantalla by remember { mutableStateOf(Pantalla.INICIO) }
+    // Alimento del inventario cuya fecha de caducidad se está volviendo a leer con la cámara
+    var alimentoFecha by remember { mutableStateOf<Alimento?>(null) }
 
     Surface(color = c.bg, contentColor = c.ink, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -140,6 +143,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                         Pantalla.INVENTARIO -> InventarioScreen(
                             estado = estado,
                             onConsumir = viewModel::consumir,
+                            onLeerFecha = { alimentoFecha = it },
                             onCerrarSesion = onCerrarSesion,
                         )
                         Pantalla.INFORME -> InformeScreen(
@@ -193,6 +197,22 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                         viewModel.anadirAlimentos(alimentos, totalGastado, lineas)
                         pantalla = Pantalla.INVENTARIO
                     },
+                    onGuardarSoloGasto = { total ->
+                        viewModel.anadirSoloGasto(total)
+                        pantalla = Pantalla.INFORME
+                    },
+                )
+            }
+
+            alimentoFecha?.let { alimento ->
+                EscanerFechaScreen(
+                    alimento = alimento,
+                    hoy = estado.hoy,
+                    onGuardar = { fecha ->
+                        viewModel.actualizarFecha(alimento.id, fecha)
+                        alimentoFecha = null
+                    },
+                    onCerrar = { alimentoFecha = null },
                 )
             }
 
