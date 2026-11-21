@@ -18,8 +18,17 @@ object ParserFechaCaducidad {
     private val COMPLETA = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})\b""")
     private val MES_ANIO = Regex("""\b(\d{1,2})[/\-](\d{4}|\d{2})\b""")
     private val MES_TEXTO = Regex(
-        """(?:\b(\d{1,2})\s*[-/. ]?\s*)?(ENE|JAN|FEB|MAR|ABR|APR|MAY|JUN|JUL|AGO|AUG|SEP|SET|OCT|NOV|DIC|DEC)[A-Z]*\.?\s*[-/. ]?\s*(\d{4}|\d{2})\b""",
+        """(?:\b(\d{1,2})\s*[-/. ]?\s*)?((?:ENE|JAN|FEB|MAR|ABR|APR|MAY|JUN|JUL|AGO|AUG|SEP|SET|OCT|NOV|DIC|DEC)[A-Z]*)\.?\s*[-/. ]?\s*(\d{4}|\d{2})\b""",
     )
+    // Solo palabras que son de verdad un mes: evita "CONTIENE 12", "ENERGIA 25 G"…
+    private val PALABRAS_MES = setOf(
+        "ENE", "ENERO", "JAN", "JANUARY", "FEB", "FEBRERO", "FEBRUARY", "MAR", "MARZO", "MARCH",
+        "ABR", "ABRIL", "APR", "APRIL", "MAY", "MAYO", "JUN", "JUNIO", "JUNE", "JUL", "JULIO", "JULY",
+        "AGO", "AGOSTO", "AUG", "AUGUST", "SEP", "SEPT", "SEPTIEMBRE", "SETIEMBRE", "SET",
+        "OCT", "OCTUBRE", "OCTOBER", "NOV", "NOVIEMBRE", "NOVEMBER", "DIC", "DICIEMBRE", "DEC", "DECEMBER",
+    )
+    // "L:08/31", "LOTE 11/27": el número de lote no es una fecha
+    private val LOTE_ANTES = Regex("""(?:^|[^A-Z])(?:L|LOT|LOTE)$""")
     private val MESES = listOf(
         "ENE" to 1, "JAN" to 1, "FEB" to 2, "MAR" to 3, "ABR" to 4, "APR" to 4, "MAY" to 5,
         "JUN" to 6, "JUL" to 7, "AGO" to 8, "AUG" to 8, "SEP" to 9, "SET" to 9, "OCT" to 10,
@@ -51,14 +60,19 @@ object ParserFechaCaducidad {
         texto = COMPLETA.replace(texto, " ")
 
         for (m in MES_TEXTO.findAll(texto)) {
-            val (d, nombre, a) = m.destructured
-            val mes = MESES[nombre] ?: continue
+            val (d, palabra, a) = m.destructured
+            val inicio = m.groups[2]!!.range.first
+            if (inicio > 0 && texto[inicio - 1].isLetter()) continue // el mes es el final de otra palabra
+            if (palabra !in PALABRAS_MES) continue
+            val mes = MESES[palabra.take(3)] ?: continue
             val f = if (d.isEmpty()) finDeMes(anio(a), mes) else fecha(anio(a), mes, d.toInt())
             f?.let { fechas += it }
         }
         texto = MES_TEXTO.replace(texto, " ")
 
         for (m in MES_ANIO.findAll(texto)) {
+            val antes = texto.substring(0, m.range.first).trimEnd(' ', ':', '.', '-', '#')
+            if (LOTE_ANTES.containsMatchIn(antes)) continue
             val (mes, a) = m.destructured
             finDeMes(anio(a), mes.toInt())?.let { fechas += it }
         }

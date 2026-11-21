@@ -842,7 +842,7 @@ private fun HojaTicket(
                                 if (!estaMarcada(i)) null
                                 else fechas[i]?.let { l.alimento.copy(fechaCaducidad = it) } ?: l.alimento
                             },
-                            textoGasto.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 },
+                            ParserTicket.importeDeTexto(textoGasto)?.takeIf { it > 0.0 },
                             lineas.mapIndexedNotNull { i, l ->
                                 val importe = l.importe
                                 if (!estaMarcada(i) || importe == null || importe <= 0.0) null

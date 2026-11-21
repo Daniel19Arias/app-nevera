@@ -54,8 +54,13 @@ object ParserTicket {
             val normalizada = fila.sinAcentos().uppercase()
             val palabras = normalizada.split(SEPARADORES).filter { it.isNotEmpty() }
 
+            // "SUB-TOTAL 25,30" (el OCR o la tienda lo separan) no es el total del ticket ni un producto
+            if (SUBTOTAL.containsMatchIn(normalizada)) continue
+
             // Total del ticket
             val tieneTotal = ("TOTAL" in palabras || "TOT" in palabras) && "SUBTOTAL" !in palabras
+            // "TOTAL AHORRO 1,20" / "TOTAL DESCUENTOS": es lo que se ahorró, no lo que se pagó
+            if (tieneTotal && palabras.any { it in PALABRAS_AHORRO }) continue
             val totalDeformado = ("(€" in fila || "€)" in fila) && PRECIO.containsMatchIn(fila) && !fila.first().isDigit()
             if (tieneTotal || totalDeformado) {
                 // La letra grande del TOTAL hace que el OCR a veces separe la palabra del importe:
@@ -300,6 +305,10 @@ object ParserTicket {
     // ---------- Utilidades ----------
 
     private val ESPACIOS = Regex("""\s+""")
+    private val SUBTOTAL = Regex("""SUB[\s\-.]*TOTAL""")
+    private val PALABRAS_AHORRO = setOf("AHORRO", "AHORROS", "DESCUENTO", "DESCUENTOS", "DTO", "DTOS")
+    private val IMPORTE_SIMPLE = Regex("""\d+([.,]\d{1,2})?""")
+    private val IMPORTE_MILES = Regex("""\d{1,3}(\.\d{3})+(,\d{1,2})?""")
     // "2,858,55" (dos precios sin espacio): se separan
     private val PRECIOS_PEGADOS = Regex("""(\d[.,]\d{2})(?=\d+[.,]\d{2})""")
     private val SEPARADORES = Regex("""[ .,:;()/*\-]+""")
@@ -363,6 +372,19 @@ object ParserTicket {
             }
         }
         return dif + (a.length - i) + (b.length - j) <= 1
+    }
+
+    /**
+     * Importe escrito a mano: "12,50", "12.5", "1.234,56" (punto de miles). Cualquier otra cosa
+     * ("12,5.3", "abc") da null en vez de adivinar.
+     */
+    fun importeDeTexto(texto: String): Double? {
+        val t = texto.trim().removeSuffix("€").trim().replace(" ", "")
+        return when {
+            IMPORTE_SIMPLE.matches(t) -> t.replace(',', '.').toDoubleOrNull()
+            IMPORTE_MILES.matches(t) -> t.replace(".", "").replace(',', '.').toDoubleOrNull()
+            else -> null
+        }
     }
 
     private fun aNumero(precio: String): Double? = precio.replace(',', '.').toDoubleOrNull()

@@ -46,6 +46,26 @@ class ParserFechaCaducidadTest {
         assertEquals(LocalDate.parse("2026-12-20"), buscar("01/11/2026", "20/12/2026"))
 
     @Test
+    fun noConfundePalabrasQueTerminanEnUnMesConUnaFecha() {
+        assertNull(buscar("CONTIENE 12 UDS"))
+        assertNull(buscar("ENERGIA 25 G"))
+        assertNull(buscar("DECORADO 12"))
+    }
+
+    @Test
+    fun elNumeroDeLoteNoEsUnaFecha() {
+        assertNull(buscar("L:08/31"))
+        assertNull(buscar("LOTE 11/27"))
+        assertEquals(LocalDate.parse("2026-12-20"), buscar("CAD 20/12/2026 L:08/31"))
+    }
+
+    @Test
+    fun mesesEscritosEnteros() {
+        assertEquals(LocalDate.parse("2027-01-31"), buscar("CAD ENERO 2027"))
+        assertEquals(LocalDate.parse("2026-12-31"), buscar("BEST BEFORE DECEMBER 2026"))
+    }
+
+    @Test
     fun ignoraPreciosYFechasImposibles() {
         assertNull(buscar("PRECIO 1.25", "0,89 EUR"))
         assertNull(buscar("CAD 31/02/2026"))

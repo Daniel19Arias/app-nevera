@@ -255,6 +255,32 @@ class ParserTicketTest {
     }
 
     @Test
+    fun subtotalNoEsElTotalAunqueCuadreConLaSuma() {
+        val r = parsear(
+            "1 LECHE ENTERA 1,20", "1 YOGUR NATURAL 0,85",
+            "SUB-TOTAL 2,05", "DESCUENTO 0,20", "TOTAL 1,85",
+        )
+        assertEquals("1,85 €", r.total)
+        assertEquals(2, r.lineas.size)
+    }
+
+    @Test
+    fun totalAhorroNoEsElTotal() {
+        val r = parsear("1 LECHE ENTERA 1,20", "1 PAN M. BLANCO 1,50", "TOTAL AHORRO 0,30")
+        assertEquals("2,70 €", r.total)
+    }
+
+    @Test
+    fun importeEscritoAMano() {
+        assertEquals(12.5, ParserTicket.importeDeTexto("12,50"))
+        assertEquals(12.5, ParserTicket.importeDeTexto("12.5"))
+        assertEquals(3.0, ParserTicket.importeDeTexto("3"))
+        assertEquals(1234.56, ParserTicket.importeDeTexto("1.234,56"))
+        assertEquals(null, ParserTicket.importeDeTexto("12,5.3"))
+        assertEquals(null, ParserTicket.importeDeTexto("abc"))
+    }
+
+    @Test
     fun textoRealDelOcrConRuido() {
         val r = parsear(
             "MERCADONA,", "S.A.", "A-46103834",
