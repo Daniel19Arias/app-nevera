@@ -1,14 +1,22 @@
 package com.example.appnevera.domain.repository
 
+import com.example.appnevera.domain.model.Ubicacion
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
-/** Ajustes del usuario. De momento, solo el presupuesto mensual de compra. */
+/** Ajustes del usuario: presupuesto mensual y dónde guarda cada producto. */
 interface AjustesRepository {
     /** Presupuesto mensual en euros, o null si no hay. */
     fun observarPresupuesto(): Flow<Double?>
+
+    /** Dónde suele guardar el usuario cada producto (clave = nombre normalizado, ver `claveUbicacion`). */
+    fun observarUbicaciones(): StateFlow<Map<String, Ubicacion>>
 
     suspend fun refrescar()
 
     /** Guarda el presupuesto; null lo quita. */
     suspend fun guardarPresupuesto(euros: Double?)
+
+    /** Recuerda que [clave] se guarda en [ubicacion] (para sugerirlo la próxima vez). */
+    suspend fun recordarUbicacion(clave: String, ubicacion: Ubicacion)
 }

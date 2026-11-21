@@ -8,6 +8,7 @@ import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Gasto
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.model.LineaCompra
+import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.repository.AlimentoRemoteDataSource
 import com.example.appnevera.domain.repository.GastoRepository
 import com.example.appnevera.domain.repository.InventarioRepository
@@ -281,5 +282,77 @@ class InventarioViewModelConsistenciaTest {
         vm.anadirSoloGasto(60.0)
 
         assertEquals("Gasto guardado en el informe", vm.uiState.first { it.mensaje != null }.mensaje)
+    }
+
+    @Test
+    fun moverAlCongeladorAmpliaLaCaducidadYSeRecuerda() = runTest {
+        val ajustes = AjustesRepositoryEnMemoria()
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(alimento("Pollo"))),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+            ajustes = ajustes,
+        )
+        vm.uiState.value
+
+        vm.moverA("Pollo", Ubicacion.CONGELADOR)
+
+        val a = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.CONGELADOR }.alimentos.single()
+        assertEquals(LocalDate.parse("2027-02-11"), a.fechaCaducidad) // hoy + 90
+        assertEquals(Ubicacion.CONGELADOR, ajustes.observarUbicaciones().value["POLLO"])
+    }
+
+    @Test
+    fun volverALaNeveraNoAcortaLaCaducidad() = runTest {
+        val enCongelador = alimento("Pollo").copy(
+            ubicacion = Ubicacion.CONGELADOR,
+            fechaCaducidad = LocalDate.parse("2027-02-11"),
+        )
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(enCongelador)),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.moverA("Pollo", Ubicacion.NEVERA)
+
+        val a = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.NEVERA }.alimentos.single()
+        assertEquals(LocalDate.parse("2027-02-11"), a.fechaCaducidad)
+    }
+
+    @Test
+    fun lasLineasDeUnTicketUsanLaUbicacionQueElUsuarioEligioAntes() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+            ajustes = AjustesRepositoryEnMemoria(ubicaciones = mapOf("PIZZA JAMON Y QUESO" to Ubicacion.CONGELADOR)),
+        )
+        vm.uiState.value
+
+        vm.procesarTicket(listOf("1 PIZZA JAMON Y QUESO 2,50", "TOTAL 2,50"))
+
+        val listo = vm.uiState.first { it.ticket is EstadoTicket.Listo }.ticket as EstadoTicket.Listo
+        val a = listo.lineas.single().alimento
+        assertEquals(Ubicacion.CONGELADOR, a.ubicacion)
+        assertEquals(LocalDate.parse("2027-02-11"), a.fechaCaducidad)
+    }
+
+    @Test
+    fun cambiarLaUbicacionAlAnadirSeRecuerdaParaLaProximaVez() = runTest {
+        val ajustes = AjustesRepositoryEnMemoria()
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+            ajustes = ajustes,
+        )
+        vm.uiState.value
+
+        vm.anadirAlimentos(listOf(alimento("Pan").copy(ubicacion = Ubicacion.DESPENSA)))
+        vm.uiState.first { it.alimentos.isNotEmpty() }
+
+        assertEquals(Ubicacion.DESPENSA, ajustes.observarUbicaciones().value["PAN"])
     }
 }

@@ -333,3 +333,14 @@ create policy "ajustes_propios" on public.ajustes
     for all to authenticated
     using (user_id = (select auth.uid()))
     with check (user_id = (select auth.uid()));
+
+-- ---------- Ubicaciones: nevera, congelador o despensa ----------
+alter table public.alimentos
+    add column if not exists ubicacion text not null default 'NEVERA'
+    check (ubicacion in ('NEVERA', 'CONGELADOR', 'DESPENSA'));
+
+-- Dónde suele guardar el usuario cada producto (clave = nombre normalizado), para sugerirlo la próxima vez.
+alter table public.ajustes add column if not exists ubicaciones jsonb not null default '{}'::jsonb;
+
+-- Una sola vez, al crear la columna: lo que ya era de la categoría Congelados pasa al congelador.
+--   update public.alimentos set ubicacion = 'CONGELADOR' where categoria = 'CONGELADOS' and ubicacion = 'NEVERA';

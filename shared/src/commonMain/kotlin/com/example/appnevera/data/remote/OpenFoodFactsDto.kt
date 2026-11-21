@@ -3,6 +3,7 @@ package com.example.appnevera.data.remote
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.nuevoId
+import com.example.appnevera.domain.model.sugerirUbicacion
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -34,20 +35,23 @@ internal data class OpenFoodFactsProduct(
  */
 internal fun OpenFoodFactsProduct.aAlimento(codigo: String, hoy: LocalDate): Alimento {
     val categoria = categorias.aCategoria()
+    val nombreFinal = nombre?.takeIf { it.isNotBlank() }?.trim() ?: "Producto $codigo"
+    val ubicacion = sugerirUbicacion(nombreFinal, categoria)
     val caducidad = fechaCaducidad
         ?.trim()
         ?.let { texto -> runCatching { LocalDate.parse(texto) }.getOrNull() }
-        ?: hoy.plus(DatePeriod(days = categoria.diasVidaUtil))
+        ?: hoy.plus(DatePeriod(days = ubicacion.diasVidaUtil(categoria)))
 
     return Alimento(
         id = nuevoId(),
-        nombre = nombre?.takeIf { it.isNotBlank() }?.trim() ?: "Producto $codigo",
+        nombre = nombreFinal,
         codigoBarras = codigo,
         categoria = categoria,
         fechaCaducidad = caducidad,
         fechaRegistro = hoy,
         imagenUrl = imagenUrl?.takeIf { it.isNotBlank() },
         sinGluten = esSinGluten(),
+        ubicacion = ubicacion,
     )
 }
 

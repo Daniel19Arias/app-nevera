@@ -78,6 +78,7 @@ import com.example.appnevera.domain.gastos.formatearEuros
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.unidades
 import com.example.appnevera.domain.model.LineaCompra
+import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.presentation.Borrador
 import com.example.appnevera.presentation.EstadoTicket
@@ -109,7 +110,7 @@ fun EscanerScreen(
     hoy: LocalDate,
     onCerrar: () -> Unit,
     onCodigoDetectado: (String) -> Unit,
-    onAnadirBorrador: (cantidad: Int, dias: Int) -> Unit,
+    onAnadirBorrador: (cantidad: Int, dias: Int, ubicacion: Ubicacion) -> Unit,
     onTicketLeyendo: () -> Unit,
     onTicketLeido: (List<String>?) -> Unit,
     onDescartarTicket: () -> Unit,
@@ -129,6 +130,7 @@ fun EscanerScreen(
     var lineaFecha by remember { mutableStateOf<Int?>(null) }
     val fechasTicket = remember { mutableStateMapOf<Int, LocalDate>() }
     val marcasTicket = remember(ticket) { mutableStateMapOf<Int, Boolean>() }
+    val ubicacionesTicket = remember(ticket) { mutableStateMapOf<Int, Ubicacion>() }
     var fechaLeida by remember { mutableStateOf<LocalDate?>(null) }
     var avisoFecha by remember { mutableStateOf<String?>(null) }
     // Lectura automática del ticket: firma del último fotograma y cuántos seguidos coinciden
@@ -416,6 +418,8 @@ fun EscanerScreen(
                             lineaFecha = i
                             apuntandoFecha = true
                         },
+                        ubicaciones = ubicacionesTicket,
+                        onCambiarUbicacion = { i, u -> ubicacionesTicket[i] = u },
                         onAnadir = onAnadirTicket,
                         onSoloGasto = onGuardarSoloGasto,
                     )
@@ -530,7 +534,7 @@ private fun HojaCodigoBarras(
     borrador: Borrador,
     hoy: LocalDate,
     onRepetir: () -> Unit,
-    onAnadir: (cantidad: Int, dias: Int) -> Unit,
+    onAnadir: (cantidad: Int, dias: Int, ubicacion: Ubicacion) -> Unit,
     fechaLeida: LocalDate?,
     avisoFecha: String?,
     onLeerFecha: () -> Unit,
@@ -564,6 +568,7 @@ private fun HojaCodigoBarras(
         is Borrador.Listo -> {
             val alimento = borrador.alimento
             var cantidad by remember(alimento.id) { mutableIntStateOf(1) }
+            var ubicacion by remember(alimento.id) { mutableStateOf(alimento.ubicacion) }
             var dias by remember(alimento.id) { mutableIntStateOf(max(0, alimento.diasRestantes(hoy))) }
 
             LaunchedEffect(fechaLeida) {
@@ -625,6 +630,14 @@ private fun HojaCodigoBarras(
                 HorizontalDivider(color = c.line)
                 FilaDato("Cantidad") { Stepper(cantidad, { cantidad = it }) }
                 HorizontalDivider(color = c.line)
+                FilaDato("Guardar en") {
+                    SelectorUbicacion(ubicacion, { u ->
+                        ubicacion = u
+                        // Congelador y despensa alargan la vida útil estimada (nunca la acortan)
+                        if (u.diasMinimos > 0) dias = max(dias, u.diasMinimos)
+                    })
+                }
+                HorizontalDivider(color = c.line)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -655,7 +668,7 @@ private fun HojaCodigoBarras(
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BotonSecundario("Repetir", onRepetir)
-                BotonPrimario("Añadir a la nevera", { onAnadir(cantidad, dias) }, Modifier.weight(1f))
+                BotonPrimario("Añadir a ${ubicacion.etiqueta.lowercase()}", { onAnadir(cantidad, dias, ubicacion) }, Modifier.weight(1f))
             }
         }
     }
@@ -670,6 +683,8 @@ private fun HojaTicket(
     onAlternar: (Int, Boolean) -> Unit,
     fechas: Map<Int, LocalDate>,
     onEscanearFecha: (Int) -> Unit,
+    ubicaciones: Map<Int, Ubicacion>,
+    onCambiarUbicacion: (Int, Ubicacion) -> Unit,
     onAnadir: (List<Alimento>, Double?, List<LineaCompra>) -> Unit,
     onSoloGasto: (Double) -> Unit,
 ) {
@@ -759,6 +774,7 @@ private fun HojaTicket(
                 lineas.forEachIndexed { i, linea ->
                     if (i > 0) HorizontalDivider(color = c.line)
                     val alimento = linea.alimento
+                    val sitio = ubicaciones[i] ?: alimento.ubicacion
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -788,7 +804,7 @@ private fun HojaTicket(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val fecha = fechas[i]
-                            val dias = if (fecha != null) hoy.daysUntil(fecha) else alimento.diasRestantes(hoy)
+                            val dias = if (fecha != null) hoy.daysUntil(fecha) else max(alimento.diasRestantes(hoy), sitio.diasMinimos)
                             val detalle = "${alimento.cantidad}" +
                                 (linea.importe?.let { " · ${formatearEuros(it)}" } ?: "") +
                                 " · ${alimento.categoria.etiqueta} · caduca en $dias días" +
@@ -800,18 +816,32 @@ private fun HojaTicket(
                                 fontSize = 11.sp,
                             )
                         }
-                        Text(
-                            text = if (fechas[i] != null) "Repetir fecha" else "Escanear fecha",
-                            color = c.brand,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .clip(CircleShape)
-                                .background(c.soft)
-                                .clickable { onEscanearFecha(i) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = sitio.etiqueta,
+                                color = c.ink,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(CircleShape)
+                                    .background(c.soft)
+                                    .clickable { onCambiarUbicacion(i, Ubicacion.entries[(sitio.ordinal + 1) % Ubicacion.entries.size]) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                            Text(
+                                text = if (fechas[i] != null) "Repetir fecha" else "Escanear fecha",
+                                color = c.brand,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(CircleShape)
+                                    .background(c.soft)
+                                    .clickable { onEscanearFecha(i) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -838,8 +868,20 @@ private fun HojaTicket(
                     onClick = {
                         onAnadir(
                             lineas.mapIndexedNotNull { i, l ->
-                                if (!estaMarcada(i)) null
-                                else fechas[i]?.let { l.alimento.copy(fechaCaducidad = it) } ?: l.alimento
+                                if (!estaMarcada(i)) {
+                                    null
+                                } else {
+                                    val sitio = ubicaciones[i] ?: l.alimento.ubicacion
+                                    val base = l.alimento.copy(ubicacion = sitio)
+                                    val fechaLeida = fechas[i]
+                                    when {
+                                        fechaLeida != null -> base.copy(fechaCaducidad = fechaLeida)
+                                        // Congelador o despensa alargan la caducidad estimada (nunca la acortan)
+                                        sitio.diasMinimos > 0 ->
+                                            base.copy(fechaCaducidad = maxOf(base.fechaCaducidad, hoy.plus(DatePeriod(days = sitio.diasMinimos))))
+                                        else -> base
+                                    }
+                                }
                             },
                             ParserTicket.importeDeTexto(textoGasto)?.takeIf { it > 0.0 },
                             lineas.mapIndexedNotNull { i, l ->

@@ -15,6 +15,7 @@ data class Alimento(
     /** Cantidad en texto libre, p. ej. "2 uds" o "1 bandeja". */
     val cantidad: String = "1 ud",
     val sinGluten: Boolean = false,
+    val ubicacion: Ubicacion = Ubicacion.NEVERA,
 )
 
 /** Unidades numéricas de [Alimento.cantidad] ("4 uds" → 4); 1 si no empieza por un número. */

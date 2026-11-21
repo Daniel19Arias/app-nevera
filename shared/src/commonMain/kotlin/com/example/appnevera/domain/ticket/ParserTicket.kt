@@ -3,6 +3,7 @@ package com.example.appnevera.domain.ticket
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.nuevoId
+import com.example.appnevera.domain.model.sugerirUbicacion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.datetime.DatePeriod
@@ -147,16 +148,19 @@ object ParserTicket {
             val categoria = clasificacion?.categoria ?: Categoria.OTROS
             val dias = clasificacion?.dias ?: categoria.diasVidaUtil
 
+            val ubicacion = sugerirUbicacion(nombreNormalizado, categoria)
+
             lineas += LineaTicket(
                 alimento = Alimento(
                     id = nuevoId(),
                     nombre = texto.lowercase().replace(ESPACIOS, " ").replaceFirstChar { it.uppercase() },
                     codigoBarras = "",
                     categoria = categoria,
-                    fechaCaducidad = hoy.plus(DatePeriod(days = dias)),
+                    fechaCaducidad = hoy.plus(DatePeriod(days = maxOf(dias, ubicacion.diasMinimos))),
                     fechaRegistro = hoy,
                     cantidad = if (cantidad == 1) "1 ud" else "$cantidad uds",
                     sinGluten = SIN_GLUTEN.containsMatchIn(nombreNormalizado),
+                    ubicacion = ubicacion,
                 ),
                 reconocido = clasificacion != null,
                 importe = aNumero(precios.last().value),
