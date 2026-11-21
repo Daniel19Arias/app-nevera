@@ -51,7 +51,9 @@ import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.data.supabase.GastoRepositorySupabase
 import com.example.appnevera.data.InventarioRepositoryEnMemoria
 import com.example.appnevera.data.remote.OpenFoodFactsApi
+import com.example.appnevera.data.supabase.AjustesRepositorySupabase
 import com.example.appnevera.data.supabase.AlmacenSesion
+import com.example.appnevera.data.supabase.RetiradaRepositorySupabase
 import com.example.appnevera.data.supabase.AlmacenSesionEnMemoria
 import com.example.appnevera.data.supabase.AuthSupabase
 import com.example.appnevera.data.supabase.CompraRepositorySupabase
@@ -113,6 +115,8 @@ fun App(
                     remoto = OpenFoodFactsApi(),
                     compras = CompraRepositorySupabase(cliente),
                     gastos = GastoRepositorySupabase(cliente),
+                    retiradas = RetiradaRepositorySupabase(cliente),
+                    ajustes = AjustesRepositorySupabase(cliente),
                 )
             }
             NeveraApp(viewModel, onCerrarSesion = { scope.launch { auth.cerrarSesion() } })
@@ -150,6 +154,9 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             gastos = estado.gastos,
                             hoy = estado.hoy,
                             onEliminar = viewModel::eliminarGasto,
+                            retiradas = estado.retiradas,
+                            presupuesto = estado.presupuesto,
+                            onGuardarPresupuesto = viewModel::guardarPresupuesto,
                         )
                         Pantalla.INICIO, Pantalla.ESCANER -> DashboardScreen(
                             estado = estado,

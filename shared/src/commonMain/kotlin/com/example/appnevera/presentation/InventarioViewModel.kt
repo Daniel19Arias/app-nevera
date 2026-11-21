@@ -1,5 +1,14 @@
 package com.example.appnevera.presentation
 
+import com.example.appnevera.data.AjustesRepositoryEnMemoria
+import com.example.appnevera.data.RetiradaRepositoryEnMemoria
+import com.example.appnevera.domain.gastos.EstadoPresupuesto
+import com.example.appnevera.domain.gastos.estadoPresupuesto
+import com.example.appnevera.domain.gastos.formatearEuros
+import com.example.appnevera.domain.gastos.resumenDe
+import com.example.appnevera.domain.model.Retirada
+import com.example.appnevera.domain.repository.AjustesRepository
+import com.example.appnevera.domain.repository.RetiradaRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.appnevera.data.CompraRepositoryEnMemoria
@@ -40,6 +49,8 @@ class InventarioViewModel(
     mensajeInicial: String? = null,
     private val hoy: () -> LocalDate = ::fechaDeHoy,
     private val gastos: GastoRepository = GastoRepositoryEnMemoria(),
+    private val retiradas: RetiradaRepository = RetiradaRepositoryEnMemoria(),
+    private val ajustes: AjustesRepository = AjustesRepositoryEnMemoria(),
 ) : ViewModel() {
 
     private val cargando = MutableStateFlow(false)
@@ -55,16 +66,25 @@ class InventarioViewModel(
     val uiState: StateFlow<InventarioUiState> = combine(
         repositorio.observarInventario(),
         compras.observar(),
-        combine(borrador, ticket, gastos.observar()) { b, t, g -> Triple(b, t, g) },
+        combine(
+            borrador,
+            ticket,
+            gastos.observar(),
+            retiradas.observar(),
+            ajustes.observarPresupuesto(),
+            ::EstadoExtra,
+        ),
         cargando,
         mensaje,
-    ) { alimentos, itemsCompra, (borradorActual, ticketActual, gastosActuales), estaCargando, mensajeActual ->
+    ) { alimentos, itemsCompra, extra, estaCargando, mensajeActual ->
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
-            gastos = gastosActuales,
-            borrador = borradorActual,
-            ticket = ticketActual,
+            gastos = extra.gastos,
+            retiradas = extra.retiradas,
+            presupuesto = extra.presupuesto,
+            borrador = extra.borrador,
+            ticket = extra.ticket,
             cargando = estaCargando,
             mensaje = mensajeActual,
             hoy = hoy(),
@@ -87,6 +107,8 @@ class InventarioViewModel(
                 repositorio.refrescar()
                 compras.refrescar()
                 gastos.refrescar()
+                retiradas.refrescar()
+                ajustes.refrescar()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -200,6 +222,7 @@ class InventarioViewModel(
                     throw e
                 }
                 ticket.value = EstadoTicket.Ninguno
+                avisoPresupuesto()?.let { mensaje.value = it }
             } finally {
                 anadiendoTicket = false
             }
@@ -214,7 +237,7 @@ class InventarioViewModel(
             try {
                 gastos.anadir(Gasto(id = nuevoId(), fecha = hoy(), total = total))
                 ticket.value = EstadoTicket.Ninguno
-                mensaje.value = "Gasto guardado en el informe"
+                mensaje.value = avisoPresupuesto() ?: "Gasto guardado en el informe"
             } finally {
                 anadiendoTicket = false
             }
@@ -227,6 +250,15 @@ class InventarioViewModel(
             val alimento = repositorio.obtenerPorId(id) ?: return@guardando
             repositorio.actualizar(alimento.copy(fechaCaducidad = fecha))
             mensaje.value = "Fecha de caducidad actualizada"
+        }
+    }
+
+    /** Fija el presupuesto mensual de compra; un importe nulo o no positivo lo quita. */
+    fun guardarPresupuesto(euros: Double?) {
+        val valor = euros?.takeIf { it > 0.0 }
+        guardando {
+            ajustes.guardarPresupuesto(valor)
+            mensaje.value = if (valor == null) "Presupuesto quitado" else "Presupuesto guardado"
         }
     }
 
@@ -251,10 +283,12 @@ class InventarioViewModel(
             if (quitar < total) {
                 // Consumo parcial: se queda el resto en la nevera (p. ej. pack de 4 → x2).
                 repositorio.actualizar(alimento.copy(cantidad = textoUnidades(total - quitar)))
+                registrarRetirada(alimento, quitar, consumida = reponer)
                 mensaje.value = if (reponer) "Consumido: quedan ${total - quitar}" else "Retirado: quedan ${total - quitar}"
                 return@guardando
             }
             repositorio.eliminar(id)
+            registrarRetirada(alimento, total, consumida = reponer)
             if (reponer && compras.observar().first().none { it.nombre == alimento.nombre }) {
                 compras.anadir(
                     ItemCompra(
@@ -300,6 +334,43 @@ class InventarioViewModel(
         }
     }
 
+    /**
+     * Apunta lo consumido o tirado para las estadísticas de desperdicio. Es información secundaria:
+     * si no se puede guardar, retirar el alimento sigue contando como hecho.
+     */
+    private suspend fun registrarRetirada(alimento: Alimento, unidades: Int, consumida: Boolean) {
+        try {
+            retiradas.anadir(
+                Retirada(
+                    id = nuevoId(),
+                    fecha = hoy(),
+                    nombre = alimento.nombre,
+                    categoria = alimento.categoria,
+                    unidades = unidades.coerceAtLeast(1),
+                    consumida = consumida,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // sin conexión o tabla no disponible: no se bloquea el consumo
+        }
+    }
+
+    /** Aviso si el gasto del mes se acerca al presupuesto o lo supera; null si no hay presupuesto o va bien. */
+    private suspend fun avisoPresupuesto(): String? {
+        val presupuesto = ajustes.observarPresupuesto().first() ?: return null
+        val h = hoy()
+        val gastado = gastos.observar().first().resumenDe(h.year, h.month.ordinal + 1).total
+        return when (estadoPresupuesto(gastado, presupuesto)) {
+            EstadoPresupuesto.SUPERADO ->
+                "Has superado el presupuesto del mes: ${formatearEuros(gastado)} de ${formatearEuros(presupuesto)}"
+            EstadoPresupuesto.CERCA ->
+                "Llevas ${formatearEuros(gastado)} de ${formatearEuros(presupuesto)} del presupuesto"
+            EstadoPresupuesto.DENTRO -> null
+        }
+    }
+
     private suspend fun incorporar(alimentos: List<Alimento>): List<Alimento> {
         // Cada alimento recibe un id propio para poder añadir el mismo producto varias veces.
         val nuevos = alimentos.map { it.copy(id = nuevoId()) }
@@ -339,3 +410,12 @@ class InventarioViewModel(
         else -> "No se pudo consultar el producto. Revisa tu conexión"
     }
 }
+
+/** Las partes del estado que se combinan aparte (un `combine` admite como máximo 5 flujos). */
+private data class EstadoExtra(
+    val borrador: Borrador,
+    val ticket: EstadoTicket,
+    val gastos: List<Gasto>,
+    val retiradas: List<Retirada>,
+    val presupuesto: Double?,
+)

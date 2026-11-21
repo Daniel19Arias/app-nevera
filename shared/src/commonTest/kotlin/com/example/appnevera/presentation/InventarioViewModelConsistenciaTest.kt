@@ -1,5 +1,6 @@
 package com.example.appnevera.presentation
 
+import com.example.appnevera.data.AjustesRepositoryEnMemoria
 import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.data.InventarioRepositoryEnMemoria
@@ -15,6 +16,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -201,5 +203,83 @@ class InventarioViewModelConsistenciaTest {
 
         val fecha = vm.uiState.first { it.alimentos.single().fechaCaducidad == LocalDate.parse("2026-12-31") }
         assertEquals(1, fecha.alimentos.size)
+    }
+
+    @Test
+    fun consumirYTirarSeApuntanEnElRegistroDeRetiradas() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(alimento("Leche"), alimento("Yogur"))),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.consumir("Leche", reponer = true)
+        vm.consumir("Yogur", reponer = false)
+
+        val retiradas = vm.uiState.first { it.retiradas.size == 2 }.retiradas
+        assertEquals(true, retiradas.single { it.nombre == "Leche" }.consumida)
+        assertEquals(false, retiradas.single { it.nombre == "Yogur" }.consumida)
+        assertEquals(hoy, retiradas.first().fecha)
+    }
+
+    @Test
+    fun unConsumoParcialApuntaSoloLasUnidadesQuitadas() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(alimento("Pack", "4 uds"))),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.consumir("Pack", reponer = false, unidades = 3)
+
+        assertEquals(3, vm.uiState.first { it.retiradas.isNotEmpty() }.retiradas.single().unidades)
+    }
+
+    @Test
+    fun elPresupuestoSeGuardaYSeQuita() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.guardarPresupuesto(200.0)
+        assertEquals(200.0, vm.uiState.first { it.presupuesto != null }.presupuesto)
+
+        vm.guardarPresupuesto(0.0) // no positivo: se quita
+        assertNull(vm.uiState.first { it.presupuesto == null }.presupuesto)
+    }
+
+    @Test
+    fun avisaAlSuperarElPresupuestoDelMes() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+            ajustes = AjustesRepositoryEnMemoria(presupuesto = 50.0),
+        )
+        vm.uiState.value
+
+        vm.anadirSoloGasto(60.0)
+
+        val aviso = vm.uiState.first { it.mensaje != null }.mensaje
+        assertTrue(aviso!!.startsWith("Has superado el presupuesto"), aviso)
+    }
+
+    @Test
+    fun sinPresupuestoNoHayAvisoDeGasto() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirSoloGasto(60.0)
+
+        assertEquals("Gasto guardado en el informe", vm.uiState.first { it.mensaje != null }.mensaje)
     }
 }
