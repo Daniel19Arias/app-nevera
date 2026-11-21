@@ -74,6 +74,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // El lint de release exige Fragment >= 1.3.0 para registerForActivityResult.
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
     testImplementation(libs.junit)
