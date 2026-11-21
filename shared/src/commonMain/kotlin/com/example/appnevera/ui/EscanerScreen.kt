@@ -774,6 +774,7 @@ private fun HojaTicket(
                 lineas.forEachIndexed { i, linea ->
                     if (i > 0) HorizontalDivider(color = c.line)
                     val alimento = linea.alimento
+                    val sitio = ubicaciones[i] ?: alimento.ubicacion
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -803,7 +804,6 @@ private fun HojaTicket(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val fecha = fechas[i]
-                            val sitio = ubicaciones[i] ?: alimento.ubicacion
                             val dias = if (fecha != null) hoy.daysUntil(fecha) else max(alimento.diasRestantes(hoy), sitio.diasMinimos)
                             val detalle = "${alimento.cantidad}" +
                                 (linea.importe?.let { " · ${formatearEuros(it)}" } ?: "") +
