@@ -46,6 +46,32 @@ class ParserFechaCaducidadTest {
         assertEquals(LocalDate.parse("2026-12-20"), buscar("01/11/2026", "20/12/2026"))
 
     @Test
+    fun fechaConEspaciosComoSeparador() {
+        assertEquals(LocalDate.parse("2027-02-11"), buscar("11 02 2027"))
+        assertEquals(
+            LocalDate.parse("2027-02-11"),
+            buscar("Mindestens haltbar bis:", "11 02 2027", "L257 Z17---", "44 18:15"),
+        )
+    }
+
+    @Test
+    fun fechaConElSeparadorMalLeidoPorElOcr() {
+        assertEquals(LocalDate.parse("2027-02-14"), buscar("14,02,2027"))
+        assertEquals(LocalDate.parse("2027-02-14"), buscar("14. 02. 2027"))
+    }
+
+    @Test
+    fun fechaConElAnioPrimero() =
+        assertEquals(LocalDate.parse("2027-02-14"), buscar("BBE 2027-02-14"))
+
+    @Test
+    fun laFechaDelLoteNoGanaAlaDeCaducidad() =
+        assertEquals(
+            LocalDate.parse("2027-02-14"),
+            buscar("Consumir preferentemente antes del/Lote:", "14.02.2027", "40 40008437 30626"),
+        )
+
+    @Test
     fun noConfundePalabrasQueTerminanEnUnMesConUnaFecha() {
         assertNull(buscar("CONTIENE 12 UDS"))
         assertNull(buscar("ENERGIA 25 G"))

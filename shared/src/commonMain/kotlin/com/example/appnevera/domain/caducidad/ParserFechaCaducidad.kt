@@ -13,7 +13,14 @@ import kotlinx.datetime.plus
  */
 object ParserFechaCaducidad {
 
-    private val CLAVES = Regex("""CAD|EXP|BBE|BEST|BEFORE|USE BY|CONSUM|PREFERENTE|VALIDO|VENC""")
+    private val CLAVES = Regex(
+        """CAD|EXP|BBE|BEST|BEFORE|USE BY|CONSUM|PREFERENTE|VALIDO|VALIDADE|VENC|MINDESTENS|HALTBAR|VERBRAUCH|DLC|DDM""",
+    )
+
+    // El OCR confunde el separador y muchos envases lo imprimen con espacios: "11 02 2027", "14,02,2027".
+    // Con año de 4 dígitos (20xx) se admite cualquier separador; con año de 2 dígitos solo / . -
+    private val COMPLETA_LIBRE = Regex("""\b(\d{1,2})\s?[/.,\-\s]\s?(\d{1,2})\s?[/.,\-\s]\s?(20\d{2})\b""")
+    private val ISO = Regex("""\b(20\d{2})[/.\-](\d{1,2})[/.\-](\d{1,2})\b""")
 
     private val COMPLETA = Regex("""\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})\b""")
     private val MES_ANIO = Regex("""\b(\d{1,2})[/\-](\d{4}|\d{2})\b""")
@@ -52,6 +59,18 @@ object ParserFechaCaducidad {
     private fun fechasDe(linea: String): List<LocalDate> {
         val fechas = mutableListOf<LocalDate>()
         var texto = linea
+
+        for (m in ISO.findAll(texto)) {
+            val (a, mes, d) = m.destructured
+            fecha(a.toInt(), mes.toInt(), d.toInt())?.let { fechas += it }
+        }
+        texto = ISO.replace(texto, " ")
+
+        for (m in COMPLETA_LIBRE.findAll(texto)) {
+            val (d, mes, a) = m.destructured
+            fecha(a.toInt(), mes.toInt(), d.toInt())?.let { fechas += it }
+        }
+        texto = COMPLETA_LIBRE.replace(texto, " ")
 
         for (m in COMPLETA.findAll(texto)) {
             val (d, mes, a) = m.destructured
