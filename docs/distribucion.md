@@ -32,3 +32,17 @@ instalan encima y conservan los datos.
 
 Nota: la primera vez hay que desinstalar la versión que instalaste desde Android Studio, porque
 está firmada con otra clave. Tus datos están en Supabase, no se pierden.
+
+## 4. Avisar a los testers con Firebase App Distribution (opcional)
+
+Sirve para dar la app a otras personas sin acceso al repo: cada versión nueva les llega por correo.
+
+1. Firebase Console → tu proyecto → **App Distribution** → Empezar → pestaña **Testers y grupos**
+   → crea el grupo `testers` y añade sus correos.
+2. Google Cloud Console (mismo proyecto) → IAM y administración → **Cuentas de servicio** → Crear:
+   nombre `ci-distribucion`, rol **Firebase App Distribution Admin**.
+   Dentro de la cuenta → Claves → Agregar clave → JSON (se descarga un archivo).
+3. Secreto del repo `FIREBASE_SERVICE_ACCOUNT_JSON` = el **contenido completo** de ese JSON (texto, no base64).
+   Bórralo de tu ordenador después de guardarlo.
+
+Sin ese secreto el paso se salta; con él, cada fusión a `main` sube el APK a Firebase además de a la Release.
