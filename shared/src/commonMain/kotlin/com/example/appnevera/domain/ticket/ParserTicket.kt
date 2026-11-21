@@ -89,6 +89,8 @@ object ParserTicket {
 
             val precios = PRECIO.findAll(fila).toList()
             if (precios.isEmpty()) continue
+            // "OFERTA YOGUR -0,60" / "DTO 0,60-": un descuento no es un producto
+            if (NEGATIVO.findAll(fila).count() >= precios.size) continue
             if (PESADO.containsMatchIn(normalizada)) continue
             if (FECHA.containsMatchIn(normalizada)) continue
             if (palabras.any { p -> p in RUIDO || RUIDO.any { r -> casiIgual(p, r) } }) continue
@@ -305,6 +307,7 @@ object ParserTicket {
     // ---------- Utilidades ----------
 
     private val ESPACIOS = Regex("""\s+""")
+    private val NEGATIVO = Regex("""(?:^|[\s(])-\s?\d+[.,]\d{2}(?![\dA-Za-z])|\d+[.,]\d{2}-(?!\w)""")
     private val SUBTOTAL = Regex("""SUB[\s\-.]*TOTAL""")
     private val PALABRAS_AHORRO = setOf("AHORRO", "AHORROS", "DESCUENTO", "DESCUENTOS", "DTO", "DTOS")
     private val IMPORTE_SIMPLE = Regex("""\d+([.,]\d{1,2})?""")
