@@ -59,7 +59,10 @@ class InventarioViewModelConsistenciaTest {
         override suspend fun refrescar() = base.refrescar()
         override suspend fun anadir(gasto: Gasto) = base.anadir(gasto)
         override suspend fun eliminar(id: String) = base.eliminar(id)
-        override suspend fun anadirLineas(lineas: List<LineaCompra>) = throw IllegalStateException("sin red")
+        override suspend fun anadirLineas(lineas: List<LineaCompra>) {
+            // Como los repositorios reales, sin líneas no hace ninguna petición y no falla.
+            if (lineas.isNotEmpty()) throw IllegalStateException("sin red")
+        }
     }
 
     private fun alimento(nombre: String, cantidad: String = "1 ud") = Alimento(
