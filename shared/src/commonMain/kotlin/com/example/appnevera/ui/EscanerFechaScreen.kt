@@ -45,6 +45,8 @@ fun EscanerFechaScreen(
 ) {
     val c = Nevera.colores
     var leida by remember { mutableStateOf<LocalDate?>(null) }
+    // Último texto que vio el OCR: ayuda a entender por qué no se lee una fecha
+    var vistas by remember { mutableStateOf<List<String>>(emptyList()) }
     val fecha = leida
 
     BoxWithConstraints(Modifier.fillMaxSize().background(FONDO_CAMARA)) {
@@ -61,7 +63,10 @@ fun EscanerFechaScreen(
             onTicketLeido = {},
             leyendoTexto = fecha == null,
             onTextoVisto = { filas ->
-                if (leida == null) ParserFechaCaducidad.buscar(filas, hoy)?.let { leida = it }
+                if (leida == null) {
+                    vistas = filas.takeLast(4)
+                    ParserFechaCaducidad.buscar(filas, hoy)?.let { leida = it }
+                }
             },
             recorte = RecorteCamara(
                 izquierda = (1f - anchoMarco / maxWidth) / 2f,
@@ -80,7 +85,9 @@ fun EscanerFechaScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         )
 
         Column(
@@ -106,6 +113,15 @@ fun EscanerFechaScreen(
         ) {
             if (fecha == null) {
                 Text("Enfoca la fecha: se lee sola", color = c.muted, fontSize = 14.sp)
+                if (vistas.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Leído: " + vistas.joinToString(" | "),
+                        color = c.muted,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
                 BotonSecundario("Cancelar", onCerrar, Modifier.fillMaxWidth())
             } else {
