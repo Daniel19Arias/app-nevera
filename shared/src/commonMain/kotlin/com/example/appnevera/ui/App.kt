@@ -157,6 +157,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onEliminar = viewModel::eliminarGasto,
                             retiradas = estado.retiradas,
                             presupuesto = estado.presupuesto,
+                            lineasCompra = estado.lineasCompra,
                             onGuardarPresupuesto = viewModel::guardarPresupuesto,
                         )
                         Pantalla.INICIO, Pantalla.ESCANER -> DashboardScreen(
