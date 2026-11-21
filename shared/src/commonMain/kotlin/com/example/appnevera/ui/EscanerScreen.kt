@@ -99,8 +99,8 @@ private val FONDO_CAMARA = Color(0xFF0A130F)
 
 /**
  * Escáner con la cámara real. En modo código de barras lee EAN/UPC y resuelve el producto
- * contra Open Food Facts. El modo ticket muestra la cámara pero todavía no lee el texto:
- * al capturar enseña líneas de ejemplo.
+ * contra Open Food Facts. El modo ticket lee el texto con OCR, propone los productos con su
+ * fecha de caducidad y el total, y deja corregirlos antes de añadirlos.
  */
 @Composable
 fun EscanerScreen(
@@ -123,7 +123,6 @@ fun EscanerScreen(
     var codigoLeido by remember { mutableStateOf<String?>(null) }
     var linterna by remember { mutableStateOf(false) }
     var dialogoManual by remember { mutableStateOf(false) }
-    var leyendoFecha by remember { mutableStateOf(false) }
     var apuntandoFecha by remember { mutableStateOf(false) }
     // Ticket: línea cuya fecha se está escaneando, fechas leídas y líneas desmarcadas/marcadas por el usuario
     var lineaFecha by remember { mutableStateOf<Int?>(null) }
@@ -141,7 +140,6 @@ fun EscanerScreen(
         fotogramasEstables = 0
         fase = FaseEscaner.BUSCANDO
         codigoLeido = null
-        leyendoFecha = false
         apuntandoFecha = false
         lineaFecha = null
         fechasTicket.clear()
@@ -395,7 +393,6 @@ fun EscanerScreen(
                         hoy = hoy,
                         onRepetir = { intento++ },
                         onAnadir = onAnadirBorrador,
-                        leyendoFecha = leyendoFecha,
                         fechaLeida = fechaLeida,
                         avisoFecha = avisoFecha,
                         onLeerFecha = {
@@ -532,7 +529,6 @@ private fun HojaCodigoBarras(
     hoy: LocalDate,
     onRepetir: () -> Unit,
     onAnadir: (cantidad: Int, dias: Int) -> Unit,
-    leyendoFecha: Boolean,
     fechaLeida: LocalDate?,
     avisoFecha: String?,
     onLeerFecha: () -> Unit,
@@ -647,8 +643,8 @@ private fun HojaCodigoBarras(
 
             Spacer(Modifier.height(12.dp))
             BotonSecundario(
-                if (leyendoFecha) "Leyendo fecha…" else "Leer fecha del envase",
-                { if (!leyendoFecha) onLeerFecha() },
+                "Leer fecha del envase",
+                { onLeerFecha() },
                 Modifier.fillMaxWidth(),
             )
             if (avisoFecha != null) {
@@ -791,7 +787,7 @@ private fun HojaTicket(
                             val fecha = fechas[i]
                             val dias = if (fecha != null) hoy.daysUntil(fecha) else alimento.diasRestantes(hoy)
                             val detalle = "${alimento.cantidad}" +
-                                (linea.importe?.let { " · ${euros(it)}" } ?: "") +
+                                (linea.importe?.let { " · ${formatearEuros(it)}" } ?: "") +
                                 " · ${alimento.categoria.etiqueta} · caduca en $dias días" +
                                 (if (alimento.sinGluten) " · Sin gluten" else "") +
                                 if (fecha != null) " ✓" else ""
@@ -930,12 +926,6 @@ private fun DialogoCodigoManual(onCancelar: () -> Unit, onBuscar: (String) -> Un
             TextButton(onClick = onCancelar) { Text("Cancelar") }
         },
     )
-}
-
-/** 52.5 → "52,50 €" (sin String.format, que no existe en común). */
-private fun euros(valor: Double): String {
-    val centimos = kotlin.math.round(valor * 100).toLong()
-    return "${centimos / 100},${(centimos % 100).toString().padStart(2, '0')} €"
 }
 
 /** Desplegable con el texto exacto que leyó el OCR, para ver por qué falla una lectura. */

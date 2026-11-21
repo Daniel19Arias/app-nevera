@@ -271,6 +271,23 @@ class ParserTicketTest {
     }
 
     @Test
+    fun unDescuentoNoEsUnProducto() {
+        val r = parsear(
+            "1 LECHE ENTERA 1,20",
+            "OFERTA YOGUR NATURAL -0,60",
+            "DTO PROMO QUESO 0,40-",
+            "1 PAN M. BLANCO 1,50",
+        )
+        assertEquals(listOf("Leche entera", "Pan m. blanco"), r.lineas.map { it.alimento.nombre })
+    }
+
+    @Test
+    fun unaLineaConPrecioYDescuentoSeConserva() {
+        val r = parsear("1 ARROZ LARGO 1,35 -0,10", "1 PAN M. BLANCO 1,50")
+        assertEquals(2, r.lineas.size)
+    }
+
+    @Test
     fun importeEscritoAMano() {
         assertEquals(12.5, ParserTicket.importeDeTexto("12,50"))
         assertEquals(12.5, ParserTicket.importeDeTexto("12.5"))
