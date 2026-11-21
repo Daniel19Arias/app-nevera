@@ -299,3 +299,37 @@ drop trigger if exists alimentos_reiniciar_avisos on public.alimentos;
 create trigger alimentos_reiniciar_avisos
     before update of fecha_caducidad on public.alimentos
     for each row execute function public.reiniciar_avisos_caducidad();
+
+-- ---------- Retiradas: lo consumido y lo tirado (estadísticas de desperdicio) ----------
+create table if not exists public.retiradas (
+    id          uuid primary key default gen_random_uuid(),
+    user_id     uuid not null default auth.uid() references auth.users (id),
+    fecha       date not null default current_date,
+    nombre      text not null,
+    categoria   text not null default 'OTROS',
+    unidades    integer not null default 1 check (unidades > 0),
+    motivo      text not null check (motivo in ('CONSUMIDO', 'TIRADO')),
+    created_at  timestamptz not null default now()
+);
+create index if not exists retiradas_user_fecha_idx on public.retiradas (user_id, fecha);
+
+alter table public.retiradas enable row level security;
+drop policy if exists "retiradas_propias" on public.retiradas;
+create policy "retiradas_propias" on public.retiradas
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
+
+-- ---------- Ajustes del usuario (presupuesto mensual) ----------
+create table if not exists public.ajustes (
+    user_id             uuid primary key default auth.uid() references auth.users (id),
+    presupuesto_mensual numeric check (presupuesto_mensual is null or presupuesto_mensual > 0),
+    updated_at          timestamptz not null default now()
+);
+
+alter table public.ajustes enable row level security;
+drop policy if exists "ajustes_propios" on public.ajustes;
+create policy "ajustes_propios" on public.ajustes
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
