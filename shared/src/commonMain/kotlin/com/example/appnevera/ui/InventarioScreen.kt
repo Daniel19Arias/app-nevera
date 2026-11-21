@@ -46,6 +46,7 @@ import com.example.appnevera.presentation.InventarioUiState
 fun InventarioScreen(
     estado: InventarioUiState,
     onConsumir: (id: String, reponer: Boolean, unidades: Int) -> Unit,
+    onLeerFecha: (Alimento) -> Unit,
     modifier: Modifier = Modifier,
     onCerrarSesion: (() -> Unit)? = null,
 ) {
@@ -164,6 +165,10 @@ fun InventarioScreen(
                                 abierto = null
                                 onConsumir(alimento.id, reponer, unidades)
                             },
+                            onLeerFecha = {
+                                abierto = null
+                                onLeerFecha(alimento)
+                            },
                         )
                     }
                 }
@@ -196,6 +201,7 @@ private fun FilaAlimento(
     abierto: Boolean,
     onClick: () -> Unit,
     onConsumir: (reponer: Boolean, unidades: Int) -> Unit,
+    onLeerFecha: () -> Unit,
 ) {
     val c = Nevera.colores
     val dias = alimento.diasRestantes(estado.hoy)
@@ -266,6 +272,14 @@ private fun FilaAlimento(
                     modifier = Modifier.weight(1f),
                 ) { onConsumir(false, aConsumir) }
             }
+            BotonAccion(
+                texto = "Volver a leer la fecha de caducidad",
+                colorTexto = c.ink,
+                fondo = c.surface,
+                borde = c.line,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onLeerFecha,
+            )
             }
         }
     }

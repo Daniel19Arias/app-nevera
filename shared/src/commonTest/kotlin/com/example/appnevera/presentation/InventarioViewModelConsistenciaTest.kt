@@ -154,4 +154,52 @@ class InventarioViewModelConsistenciaTest {
 
         assertTrue(vm.uiState.first { it.alimentos.isNotEmpty() }.compra.isEmpty())
     }
+
+    @Test
+    fun soloGuardarElGastoNoMeteProductosEnLaNevera() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirSoloGasto(12.5)
+
+        val estado = vm.uiState.first { it.gastos.isNotEmpty() }
+        assertEquals(12.5, estado.gastos.single().total)
+        assertEquals(hoy, estado.gastos.single().fecha)
+        assertTrue(estado.alimentos.isEmpty())
+    }
+
+    @Test
+    fun soloGuardarElGastoIgnoraImportesNoPositivos() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirSoloGasto(0.0)
+        vm.anadirSoloGasto(-4.0)
+        vm.anadirSoloGasto(3.0)
+
+        assertEquals(listOf(3.0), vm.uiState.first { it.gastos.isNotEmpty() }.gastos.map { it.total })
+    }
+
+    @Test
+    fun volverALeerLaFechaLaActualiza() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(alimento("Leche"))),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.actualizarFecha("Leche", LocalDate.parse("2026-12-31"))
+
+        val fecha = vm.uiState.first { it.alimentos.single().fechaCaducidad == LocalDate.parse("2026-12-31") }
+        assertEquals(1, fecha.alimentos.size)
+    }
 }
