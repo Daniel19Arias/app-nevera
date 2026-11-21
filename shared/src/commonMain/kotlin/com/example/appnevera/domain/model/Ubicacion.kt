@@ -20,7 +20,7 @@ enum class Ubicacion(val etiqueta: String, val diasMinimos: Int) {
 // Secos y envasados que no necesitan frío. Las claves cortas (≤ 4 letras) deben coincidir con la palabra entera.
 private val CLAVES_DESPENSA = listOf(
     "ARROZ", "PASTA", "MACARRON", "ESPAGUETI", "FIDEO", "LENTEJA", "GARBANZO", "ALUBIA", "LEGUMBRE",
-    "HARINA", "AZUCAR", "ACEITE", "VINAGRE", "CEREAL", "GALLETA", "CONSERVA", "LATA", "ATUN",
+    "HARINA", "AZUCAR", "ACEITE", "VINAGRE", "CEREAL", "GALLETA", "CONSERVA", "ATUN",
     "COUSCOUS", "QUINOA", "AVENA",
 )
 

@@ -27,11 +27,11 @@ class UbicacionTest {
     fun losSecosVanALaDespensaYLoFrescoALaNevera() {
         assertEquals(Ubicacion.DESPENSA, linea("1 ARROZ LARGO 1,35").ubicacion)
         assertEquals(Ubicacion.DESPENSA, sugerirUbicacion("Macarrones", Categoria.OTROS))
-        assertEquals(Ubicacion.DESPENSA, sugerirUbicacion("Atún en lata", Categoria.OTROS))
+        assertEquals(Ubicacion.DESPENSA, sugerirUbicacion("Atún claro", Categoria.OTROS))
         assertEquals(Ubicacion.NEVERA, sugerirUbicacion("Pasta fresca rellena", Categoria.OTROS))
         assertEquals(Ubicacion.NEVERA, sugerirUbicacion("Café leche cappuccino", Categoria.BEBIDAS))
         assertEquals(Ubicacion.NEVERA, sugerirUbicacion("Tomate frito", Categoria.SALSAS))
-        assertEquals(Ubicacion.NEVERA, sugerirUbicacion("Latas de cerveza", Categoria.BEBIDAS).let { Ubicacion.NEVERA })
+        assertEquals(Ubicacion.NEVERA, sugerirUbicacion("Latas de cerveza", Categoria.BEBIDAS))
     }
 
     @Test
