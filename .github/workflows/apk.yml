@@ -30,6 +30,7 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
       VERSION_CODE: ${{ github.run_number }}
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
     steps:
       - name: Comprobar secretos
         id: secretos
@@ -74,3 +75,15 @@ jobs:
           gh release create "v1.${{ github.run_number }}" Frescor.apk \
             --title "Frescor 1.${{ github.run_number }}" \
             --notes "Compilado desde ${{ github.sha }}" --latest
+      # Opcional: avisa a los testers del grupo "testers" de Firebase App Distribution.
+      # Sin el secreto FIREBASE_SERVICE_ACCOUNT_JSON se salta.
+      - name: Enviar a Firebase App Distribution
+        if: steps.secretos.outputs.listo == 'true' && env.FIREBASE_SA != ''
+        run: |
+          app_id=$(python3 -c "import json;print(json.load(open('app/google-services.json'))['client'][0]['client_info']['mobilesdk_app_id'])")
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/firebase-sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json" \
+            npx -y firebase-tools@13.29.1 appdistribution:distribute Frescor.apk \
+              --app "$app_id" --groups testers \
+              --release-notes "Frescor 1.${{ github.run_number }} (${GITHUB_SHA::7})"
+          rm -f "$RUNNER_TEMP/firebase-sa.json"
