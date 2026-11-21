@@ -87,7 +87,10 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import com.example.appnevera.domain.caducidad.ParserFechaCaducidad
+import com.example.appnevera.domain.ticket.EdicionLinea
 import com.example.appnevera.domain.ticket.ParserTicket
+import com.example.appnevera.domain.ticket.comoEdicion
+import com.example.appnevera.domain.ticket.editada
 import kotlinx.datetime.plus
 
 /** Fotogramas seguidos con el mismo resultado antes de hacer la foto del ticket automáticamente. */
@@ -718,7 +721,16 @@ private fun HojaTicket(
         }
 
         is EstadoTicket.Listo -> {
-            val lineas = estado.lineas
+            val ediciones = remember(estado) { mutableStateMapOf<Int, EdicionLinea>() }
+            var editando by remember(estado) { mutableStateOf<Int?>(null) }
+            val lineas = estado.lineas.mapIndexed { i, l -> ediciones[i]?.let { l.editada(it) } ?: l }
+            editando?.let { i ->
+                DialogoEditarLinea(
+                    inicial = lineas[i].comoEdicion(),
+                    onGuardar = { ediciones[i] = it; editando = null },
+                    onCancelar = { editando = null },
+                )
+            }
             val estaMarcada = { i: Int -> marcada(i, lineas[i].reconocido) }
             val total = lineas.indices.count { estaMarcada(it) }
             val sinReconocer = lineas.count { !it.reconocido }
@@ -832,6 +844,18 @@ private fun HojaTicket(
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                             )
                             Text(
+                                text = "Editar",
+                                color = c.brand,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(CircleShape)
+                                    .background(c.soft)
+                                    .clickable { editando = i }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                            Text(
                                 text = if (fechas[i] != null) "Repetir fecha" else "Escanear fecha",
                                 color = c.brand,
                                 fontSize = 11.sp,
@@ -909,6 +933,50 @@ private fun HojaTicket(
             }
         }
     }
+}
+
+@Composable
+private fun DialogoEditarLinea(inicial: EdicionLinea, onGuardar: (EdicionLinea) -> Unit, onCancelar: () -> Unit) {
+    var nombre by remember { mutableStateOf(inicial.nombre) }
+    var unidades by remember { mutableStateOf(inicial.unidades.toString()) }
+    var importe by remember { mutableStateOf(inicial.importe?.let { formatearEuros(it).removeSuffix(" €") } ?: "") }
+    val uds = unidades.toIntOrNull()?.takeIf { it in 1..99 }
+    val valido = nombre.isNotBlank() && uds != null
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("Corregir línea") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it.take(60) },
+                    label = { Text("Nombre") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = unidades,
+                    onValueChange = { nuevo -> unidades = nuevo.filter { it.isDigit() }.take(2) },
+                    label = { Text("Unidades") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    value = importe,
+                    onValueChange = { nuevo -> importe = nuevo.filter { it.isDigit() || it == ',' || it == '.' }.take(9) },
+                    label = { Text("Importe de la línea (€)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onGuardar(EdicionLinea(nombre, uds ?: 1, ParserTicket.importeDeTexto(importe))) },
+                enabled = valido,
+            ) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
 }
 
 @Composable
