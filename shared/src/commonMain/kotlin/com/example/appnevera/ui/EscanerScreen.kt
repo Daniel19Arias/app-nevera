@@ -630,7 +630,9 @@ private fun HojaCodigoBarras(
                 HorizontalDivider(color = c.line)
                 FilaDato("Cantidad") { Stepper(cantidad, { cantidad = it }) }
                 HorizontalDivider(color = c.line)
-                FilaDato("Guardar en") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text("Guardar en", color = c.muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
                     SelectorUbicacion(ubicacion, { u ->
                         ubicacion = u
                         // Congelador y despensa alargan la vida útil estimada (nunca la acortan)

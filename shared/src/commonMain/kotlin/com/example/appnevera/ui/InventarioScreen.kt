@@ -304,12 +304,9 @@ private fun FilaAlimento(
                     modifier = Modifier.weight(1f),
                 ) { onConsumir(false, aConsumir) }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            Column(Modifier.fillMaxWidth()) {
                 Text("Guardado en", color = c.muted, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
                 SelectorUbicacion(alimento.ubicacion, onMover)
             }
             BotonAccion(
