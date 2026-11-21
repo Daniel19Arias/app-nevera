@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -44,6 +46,9 @@ class InventarioViewModel(
     private val mensaje = MutableStateFlow(mensajeInicial)
     private val borrador = MutableStateFlow<Borrador>(Borrador.Ninguno)
     private val ticket = MutableStateFlow<EstadoTicket>(EstadoTicket.Ninguno)
+    // Las escrituras van de una en una: dos toques seguidos leerían el mismo estado y se pisarían.
+    private val escritura = Mutex()
+    private var anadiendoTicket = false
     private var escaneoJob: Job? = null
 
     /** Estado de la pantalla. El repositorio garantiza el orden por caducidad más próxima. */
@@ -176,14 +181,28 @@ class InventarioViewModel(
         totalGastado: Double? = null,
         lineas: List<LineaCompra> = emptyList(),
     ) {
-        if (alimentos.isEmpty()) return
-        ticket.value = EstadoTicket.Ninguno
+        if (alimentos.isEmpty() || anadiendoTicket) return
+        anadiendoTicket = true
         guardando {
-            incorporar(alimentos)
-            if (totalGastado != null && totalGastado > 0.0) {
-                gastos.anadir(Gasto(id = nuevoId(), fecha = hoy(), total = totalGastado))
+            try {
+                // Todo o nada: si algo falla se deshace lo ya guardado y el ticket sigue en pantalla,
+                // así que reintentar no duplica alimentos ni gastos.
+                val gasto = totalGastado?.takeIf { it > 0.0 }?.let { Gasto(id = nuevoId(), fecha = hoy(), total = it) }
+                var nuevos: List<Alimento> = emptyList()
+                try {
+                    gasto?.let { gastos.anadir(it) }
+                    nuevos = incorporar(alimentos)
+                    gastos.anadirLineas(lineas)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    nuevos.forEach { runCatching { repositorio.eliminar(it.id) } }
+                    gasto?.let { runCatching { gastos.eliminar(it.id) } }
+                    throw e
+                }
+                ticket.value = EstadoTicket.Ninguno
+            } finally {
+                anadiendoTicket = false
             }
-            gastos.anadirLineas(lineas)
         }
     }
 
@@ -248,7 +267,7 @@ class InventarioViewModel(
     private fun guardando(operacion: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                operacion()
+                escritura.withLock { operacion() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -257,16 +276,25 @@ class InventarioViewModel(
         }
     }
 
-    private suspend fun incorporar(alimentos: List<Alimento>) {
+    private suspend fun incorporar(alimentos: List<Alimento>): List<Alimento> {
         // Cada alimento recibe un id propio para poder añadir el mismo producto varias veces.
         val nuevos = alimentos.map { it.copy(id = nuevoId()) }
-        nuevos.forEach { repositorio.anadir(it) }
+        val guardados = mutableListOf<Alimento>()
+        try {
+            nuevos.forEach { repositorio.anadir(it); guardados += it }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            // A medias: se retira lo que ya entró para que reintentar no lo duplique.
+            guardados.forEach { runCatching { repositorio.eliminar(it.id) } }
+            throw e
+        }
 
-        // Lo que acabamos de comprar deja de estar "agotado".
+        // Lo que acabamos de comprar deja de estar "agotado" (se compara por palabras: "Empanada" no es "Pan").
+        val palabrasNuevas = nuevos.map { palabras(it.nombre) }
         compras.observar().first()
             .filter { item ->
-                val clave = item.nombre.lowercase().substringBefore(' ')
-                nuevos.any { it.nombre.lowercase().contains(clave) }
+                val clave = palabras(item.nombre).firstOrNull()
+                clave != null && palabrasNuevas.any { clave in it }
             }
             .forEach { compras.eliminar(it.id) }
 
@@ -275,7 +303,11 @@ class InventarioViewModel(
         } else {
             "${nuevos.size} productos añadidos"
         }
+        return nuevos
     }
+
+    private fun palabras(nombre: String): List<String> =
+        nombre.lowercase().split(' ', ',', '.', '-', '/', '(', ')').filter { it.isNotEmpty() }
 
     private fun mensajeDeError(e: Exception): String = when (e) {
         is ProductoNoEncontradoException -> "No encontramos el producto ${e.codigo}"

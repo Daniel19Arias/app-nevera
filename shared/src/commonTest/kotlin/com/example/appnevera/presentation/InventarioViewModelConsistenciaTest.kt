@@ -1,0 +1,157 @@
+package com.example.appnevera.presentation
+
+import com.example.appnevera.data.CompraRepositoryEnMemoria
+import com.example.appnevera.data.GastoRepositoryEnMemoria
+import com.example.appnevera.data.InventarioRepositoryEnMemoria
+import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Gasto
+import com.example.appnevera.domain.model.ItemCompra
+import com.example.appnevera.domain.model.LineaCompra
+import com.example.appnevera.domain.repository.AlimentoRemoteDataSource
+import com.example.appnevera.domain.repository.GastoRepository
+import com.example.appnevera.domain.repository.InventarioRepository
+import com.example.appnevera.domain.repository.ProductoNoEncontradoException
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.flow.first
+import kotlinx.datetime.LocalDate
+
+/** Escrituras seguidas, fallos a medias y búsqueda de lo "agotado" por palabras. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class InventarioViewModelConsistenciaTest {
+
+    private val hoy = LocalDate.parse("2026-11-13")
+
+    private object RemotoVacio : AlimentoRemoteDataSource {
+        override suspend fun obtenerProductoPorCodigo(codigo: String): Alimento =
+            throw ProductoNoEncontradoException(codigo)
+    }
+
+    /** Inventario en memoria cuyas actualizaciones tardan: así dos toques seguidos se solapan. */
+    private class InventarioLento(inicial: List<Alimento>) : InventarioRepository {
+        private val base = InventarioRepositoryEnMemoria(inicial)
+        override suspend fun refrescar() = base.refrescar()
+        override fun observarInventario() = base.observarInventario()
+        override suspend fun obtenerPorId(id: String) = base.obtenerPorId(id)
+        override suspend fun anadir(alimento: Alimento) = base.anadir(alimento)
+        override suspend fun actualizar(alimento: Alimento) {
+            delay(10)
+            base.actualizar(alimento)
+        }
+        override suspend fun eliminar(id: String) = base.eliminar(id)
+    }
+
+    /** Gastos que guardan el total pero fallan al guardar las líneas del ticket. */
+    private class GastosQueFallanEnLineas : GastoRepository {
+        private val base = GastoRepositoryEnMemoria()
+        override fun observar() = base.observar()
+        override suspend fun refrescar() = base.refrescar()
+        override suspend fun anadir(gasto: Gasto) = base.anadir(gasto)
+        override suspend fun eliminar(id: String) = base.eliminar(id)
+        override suspend fun anadirLineas(lineas: List<LineaCompra>) {
+            // Como los repositorios reales, sin líneas no hace ninguna petición y no falla.
+            if (lineas.isNotEmpty()) throw IllegalStateException("sin red")
+        }
+    }
+
+    private fun alimento(nombre: String, cantidad: String = "1 ud") = Alimento(
+        id = nombre,
+        nombre = nombre,
+        codigoBarras = "",
+        fechaCaducidad = LocalDate.parse("2026-11-20"),
+        fechaRegistro = hoy,
+        cantidad = cantidad,
+    )
+
+    @BeforeTest
+    fun prepararMain() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @AfterTest
+    fun limpiarMain() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun dosConsumosSeguidosQuitanDosUnidades() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioLento(listOf(alimento("Pack", "4 uds"))),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value // suscripción
+
+        vm.consumir("Pack", reponer = false, unidades = 1)
+        vm.consumir("Pack", reponer = false, unidades = 1)
+        advanceUntilIdle()
+
+        assertEquals("2 uds", vm.uiState.first { it.alimentos.isNotEmpty() }.alimentos.single().cantidad)
+    }
+
+    @Test
+    fun siFallaAMediasNoQuedaNadaGuardadoYSePuedeReintentar() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+            gastos = GastosQueFallanEnLineas(),
+        )
+        vm.uiState.value
+
+        vm.anadirAlimentos(
+            listOf(alimento("Leche"), alimento("Yogur")),
+            totalGastado = 10.0,
+            lineas = listOf(LineaCompra(hoy, "Leche", 1, 5.0)),
+        )
+
+        val estado = vm.uiState.first { it.mensaje != null && "No se pudo guardar" in it.mensaje }
+        assertTrue(estado.alimentos.isEmpty(), "los alimentos añadidos se retiran")
+        assertTrue(estado.gastos.isEmpty(), "el gasto se retira")
+
+        // Tras el fallo se puede volver a intentar (la protección contra doble toque se libera)
+        vm.anadirAlimentos(listOf(alimento("Leche")))
+        assertEquals(1, vm.uiState.first { it.alimentos.isNotEmpty() }.alimentos.size)
+    }
+
+    @Test
+    fun comprarEmpanadaNoQuitaElPanDeLaCompra() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            compras = CompraRepositoryEnMemoria(listOf(ItemCompra("c1", "Pan", ""))),
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirAlimentos(listOf(alimento("Empanada de atún")))
+
+        assertEquals(listOf("Pan"), vm.uiState.first { it.alimentos.isNotEmpty() }.compra.map { it.nombre })
+    }
+
+    @Test
+    fun comprarPanIntegralQuitaElPanDeLaCompra() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            compras = CompraRepositoryEnMemoria(listOf(ItemCompra("c1", "Pan", ""))),
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirAlimentos(listOf(alimento("Pan integral")))
+
+        assertTrue(vm.uiState.first { it.alimentos.isNotEmpty() }.compra.isEmpty())
+    }
+}
