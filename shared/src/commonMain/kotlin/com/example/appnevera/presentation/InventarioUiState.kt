@@ -4,6 +4,7 @@ import com.example.appnevera.domain.compra.Sugerencia
 import com.example.appnevera.domain.compra.sugerenciasDeCompra
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Gasto
+import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.Retirada
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.model.UMBRAL_PROXIMO_DIAS
@@ -16,6 +17,8 @@ data class InventarioUiState(
     val compra: List<ItemCompra> = emptyList(),
     /** Total de cada ticket guardado, para el informe mensual. */
     val gastos: List<Gasto> = emptyList(),
+    /** Líneas de todos los tickets guardados, para el historial de precios. */
+    val lineasCompra: List<LineaCompra> = emptyList(),
     /** Lo consumido y lo tirado, para medir el desperdicio. */
     val retiradas: List<Retirada> = emptyList(),
     /** Presupuesto mensual de compra en euros, o null si no hay. */

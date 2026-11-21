@@ -42,7 +42,9 @@ import com.example.appnevera.domain.gastos.mesSiguiente
 import com.example.appnevera.domain.gastos.resumenDe
 import com.example.appnevera.domain.gastos.resumenRetiradasDe
 import com.example.appnevera.domain.gastos.variacionRespecto
+import com.example.appnevera.domain.gastos.subidasDePrecio
 import com.example.appnevera.domain.model.Gasto
+import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.Retirada
 import com.example.appnevera.domain.ticket.ParserTicket
 import kotlinx.datetime.LocalDate
@@ -55,6 +57,7 @@ fun InformeScreen(
     onEliminar: (String) -> Unit,
     retiradas: List<Retirada>,
     presupuesto: Double?,
+    lineasCompra: List<LineaCompra>,
     onGuardarPresupuesto: (Double?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -209,6 +212,28 @@ fun InformeScreen(
                             color = c.muted,
                             fontSize = 14.sp,
                         )
+                    }
+                }
+
+                val subidas = subidasDePrecio(lineasCompra, hoy)
+                if (subidas.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Column(Modifier.fillMaxWidth().tarjeta().padding(20.dp)) {
+                        Text("PRECIOS QUE HAN SUBIDO", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                        subidas.take(5).forEach { s ->
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(s.nombre, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${formatearEuros(s.anterior)} → ${formatearEuros(s.actual)} por unidad",
+                                        color = c.muted,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                                Text("+${s.porcentaje} %", color = c.warn, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
+                        }
                     }
                 }
 

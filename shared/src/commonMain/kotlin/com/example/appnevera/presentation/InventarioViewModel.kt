@@ -72,7 +72,7 @@ class InventarioViewModel(
         combine(
             borrador,
             ticket,
-            gastos.observar(),
+            combine(gastos.observar(), gastos.observarLineas(), ::Pair),
             retiradas.observar(),
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
@@ -83,7 +83,8 @@ class InventarioViewModel(
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
-            gastos = extra.gastos,
+            gastos = extra.gastos.first,
+            lineasCompra = extra.gastos.second,
             retiradas = extra.retiradas,
             presupuesto = extra.presupuesto,
             borrador = extra.borrador,
@@ -480,7 +481,7 @@ class InventarioViewModel(
 private data class EstadoExtra(
     val borrador: Borrador,
     val ticket: EstadoTicket,
-    val gastos: List<Gasto>,
+    val gastos: Pair<List<Gasto>, List<LineaCompra>>,
     val retiradas: List<Retirada>,
     val presupuesto: Double?,
 )

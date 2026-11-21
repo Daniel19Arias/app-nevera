@@ -51,7 +51,17 @@ class GastoRepositorySupabase(
             parameter("order", "fecha.asc")
         }.body()
         items.value = filas.map { Gasto(it.id, it.fecha, it.total) }
+        val lineas: List<LineaCompraDto> = client.get("compras_lineas") {
+            parameter("select", "fecha,nombre,unidades,importe")
+            parameter("order", "fecha.desc")
+            parameter("limit", "2000")
+        }.body()
+        historial.value = lineas.map { LineaCompra(it.fecha, it.nombre, it.unidades, it.importe) }
     }
+
+    private val historial = MutableStateFlow<List<LineaCompra>>(emptyList())
+
+    override fun observarLineas(): Flow<List<LineaCompra>> = historial
 
     override suspend fun anadir(gasto: Gasto) {
         client.post("gastos") {
@@ -69,6 +79,7 @@ class GastoRepositorySupabase(
             contentType(ContentType.Application.Json)
             setBody(lineas.map { LineaCompraDto(it.fecha, it.nombre, it.unidades, it.importe) })
         }
+        historial.update { it + lineas }
     }
 
     override suspend fun eliminar(id: String) {
