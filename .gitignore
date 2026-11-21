@@ -27,3 +27,6 @@ MEJORAS.MD
 # Informe mensual (Maven)
 informe/target/
 informe/*.docx
+
+# Estado local de oh-my-claudecode
+.omc/
