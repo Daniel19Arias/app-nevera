@@ -46,7 +46,7 @@ private const val CLAVE_PENDIENTE = "pendiente"
 /** Guarda el token FCM hasta que haya un usuario con sesión que pueda registrarlo. */
 fun guardarTokenPendiente(context: Context, token: String) {
     context.applicationContext.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
-        .edit().putString(CLAUDE_PENDIENTE, token).apply()
+        .edit().putString(CLAVE_PENDIENTE, token).apply()
 }
 
 /**
