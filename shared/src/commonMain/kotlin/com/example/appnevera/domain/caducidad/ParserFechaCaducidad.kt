@@ -7,7 +7,7 @@ import kotlinx.datetime.plus
 
 /**
  * Busca en el texto leído de un envase la fecha de caducidad / consumo preferente.
- * Soporta dd/mm/aaaa, dd.mm.aa, mm/aaaa (último día del mes) y "15 NOV 2026" / "NOV 2026".
+ * Soporta dd/mm (sin año, el más próximo), dd/mm/aaaa, dd.mm.aa, mm/aaaa (último día del mes) y "15 NOV 2026" / "NOV 2026".
  * Si hay varias fechas (p. ej. envasado y caducidad) prefiere las que van junto a CAD/EXP/BBE…
  * y, entre las candidatas, la más tardía.
  */
@@ -50,13 +50,13 @@ object ParserFechaCaducidad {
             val anterior = filas.getOrNull(i - 1)?.uppercase().orEmpty()
             val esClave = CLAVES.containsMatchIn(texto) || CLAVES.containsMatchIn(anterior)
             val destino = if (esClave) conClave else resto
-            destino += fechasDe(texto)
+            destino += fechasDe(texto, hoy)
         }
-        val validas = { l: List<LocalDate> -> l.filter { it.year in 2000..(hoy.year + 10) } }
+        val validas = { l: List<LocalDate> -> l.filter { it.year in (hoy.year - 1)..(hoy.year + 10) } }
         return validas(conClave).maxOrNull() ?: validas(resto).maxOrNull()
     }
 
-    private fun fechasDe(linea: String): List<LocalDate> {
+    private fun fechasDe(linea: String, hoy: LocalDate): List<LocalDate> {
         val fechas = mutableListOf<LocalDate>()
         var texto = linea
 
@@ -92,10 +92,21 @@ object ParserFechaCaducidad {
         for (m in MES_ANIO.findAll(texto)) {
             val antes = texto.substring(0, m.range.first).trimEnd(' ', ':', '.', '-', '#')
             if (LOTE_ANTES.containsMatchIn(antes)) continue
-            val (mes, a) = m.destructured
-            finDeMes(anio(a), mes.toInt())?.let { fechas += it }
+            val (x, y) = m.destructured
+            // "10/12" en una tapa de yogur es día/mes sin año; como mes/año sería 2012, imposible hoy.
+            if (y.length == 2 && y.toInt() in 1..12 && x.toInt() in 1..31 && anio(y) < hoy.year - 1) {
+                diaYMesSinAnio(x.toInt(), y.toInt(), hoy)?.let { fechas += it }
+                continue
+            }
+            finDeMes(anio(y), x.toInt())?.let { fechas += it }
         }
         return fechas
+    }
+
+    /** El año no viene impreso: la próxima vez que cae ese día (admite hasta 60 días ya pasado). */
+    private fun diaYMesSinAnio(dia: Int, mes: Int, hoy: LocalDate): LocalDate? {
+        val esteAnio = fecha(hoy.year, mes, dia) ?: return null
+        return if (esteAnio >= hoy.minus(DatePeriod(days = 60))) esteAnio else fecha(hoy.year + 1, mes, dia)
     }
 
     private fun anio(texto: String): Int = texto.toInt().let { if (it < 100) 2000 + it else it }
