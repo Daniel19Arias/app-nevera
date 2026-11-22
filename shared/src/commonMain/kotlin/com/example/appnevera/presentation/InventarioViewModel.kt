@@ -9,6 +9,7 @@ import com.example.appnevera.domain.gastos.resumenDe
 import com.example.appnevera.domain.model.Retirada
 import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.model.claveUbicacion
+import com.example.appnevera.domain.model.diasTrasDescongelar
 import com.example.appnevera.domain.model.sugerirUbicacion
 import com.example.appnevera.domain.repository.AjustesRepository
 import com.example.appnevera.domain.repository.RetiradaRepository
