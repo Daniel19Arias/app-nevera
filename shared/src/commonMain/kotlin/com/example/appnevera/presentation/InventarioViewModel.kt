@@ -57,7 +57,7 @@ class InventarioViewModel(
 ) : ViewModel() {
 
     private val cargando = MutableStateFlow(false)
-    private val mensaje = MutableStateFlow(mensajeInicial)
+    private val mensaje = Avisos(mensajeInicial)
     private val borrador = MutableStateFlow<Borrador>(Borrador.Ninguno)
     private val ticket = MutableStateFlow<EstadoTicket>(EstadoTicket.Ninguno)
     // Las escrituras van de una en una: dos toques seguidos leerían el mismo estado y se pisarían.
@@ -77,9 +77,8 @@ class InventarioViewModel(
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
         ),
-        cargando,
-        mensaje,
-    ) { alimentos, itemsCompra, extra, estaCargando, mensajeActual ->
+        combine(cargando, mensaje.flow, ::Pair),
+    ) { alimentos, itemsCompra, extra, (estaCargando, aviso) ->
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
@@ -90,7 +89,8 @@ class InventarioViewModel(
             borrador = extra.borrador,
             ticket = extra.ticket,
             cargando = estaCargando,
-            mensaje = mensajeActual,
+            mensaje = aviso?.texto,
+            mensajeEsError = aviso?.error == true,
             hoy = hoy(),
         )
     }.stateIn(
@@ -116,7 +116,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                mensaje.value = "No se pudieron cargar tus datos. Revisa tu conexión"
+                mensaje.error("No se pudieron cargar tus datos. Revisa tu conexión")
             } finally {
                 cargando.value = false
             }
@@ -134,7 +134,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                mensaje.value = mensajeDeError(e)
+                mensaje.error(mensajeDeError(e))
             } finally {
                 cargando.value = false
             }
@@ -346,7 +346,7 @@ class InventarioViewModel(
             }
             repositorio.eliminar(id)
             registrarRetirada(alimento, total, consumida = reponer)
-            if (reponer && compras.observar().first().none { it.nombre == alimento.nombre }) {
+            if (reponer && compras.observar().first().none { claveUbicacion(it.nombre) == claveUbicacion(alimento.nombre) }) {
                 compras.anadir(
                     ItemCompra(
                         id = nuevoId(),
@@ -356,6 +356,20 @@ class InventarioViewModel(
                 )
             }
             mensaje.value = if (reponer) "Consumido. Lo añadimos a la compra" else "Producto retirado"
+        }
+    }
+
+    /** Apunta en la lista de la compra algo escrito a mano ("sal", "papel de cocina"). */
+    fun anadirACompra(texto: String) {
+        val nombre = texto.trim().replace(Regex("\\s+"), " ").take(60)
+        if (nombre.isEmpty()) return
+        guardando {
+            if (compras.observar().first().any { claveUbicacion(it.nombre) == claveUbicacion(nombre) }) {
+                mensaje.value = "$nombre ya está en la lista"
+            } else {
+                compras.anadir(ItemCompra(id = nuevoId(), nombre = nombre, nota = "Añadido a mano"))
+                mensaje.value = "$nombre añadido a la compra"
+            }
         }
     }
 
@@ -395,7 +409,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                mensaje.value = "No se pudo guardar el cambio. Revisa tu conexión"
+                mensaje.error("No se pudo guardar el cambio. Revisa tu conexión")
             }
         }
     }
@@ -451,11 +465,12 @@ class InventarioViewModel(
         }
 
         // Lo que acabamos de comprar deja de estar "agotado" (se compara por palabras: "Empanada" no es "Pan").
-        val palabrasNuevas = nuevos.map { palabras(it.nombre) }
+        // Se compara el núcleo (primera palabra): "Chocolate con leche" no es "Leche".
+        val nucleosNuevos = nuevos.mapNotNull { nucleo(it.nombre) }
         compras.observar().first()
             .filter { item ->
-                val clave = palabras(item.nombre).firstOrNull()
-                clave != null && palabrasNuevas.any { clave in it }
+                val n = nucleo(item.nombre)
+                n != null && nucleosNuevos.any { mismoNucleo(n, it) }
             }
             .forEach { compras.eliminar(it.id) }
 
@@ -467,8 +482,22 @@ class InventarioViewModel(
         return nuevos
     }
 
-    private fun palabras(nombre: String): List<String> =
-        nombre.lowercase().split(' ', ',', '.', '-', '/', '(', ')').filter { it.isNotEmpty() }
+    private fun nucleo(nombre: String): String? =
+        claveUbicacion(nombre).split(' ').firstOrNull { it.isNotEmpty() }
+
+    private fun mismoNucleo(a: String, b: String): Boolean =
+        a == b || a == b + "S" || b == a + "S" || a == b + "ES" || b == a + "ES"
+
+    /** Aviso para el usuario: un [error] cambia su aspecto y se queda más tiempo en pantalla. */
+    private class Avisos(inicial: String?) {
+        val flow = MutableStateFlow(inicial?.let { Aviso(it, false) })
+        var value: String?
+            get() = flow.value?.texto
+            set(v) { flow.value = v?.let { Aviso(it, false) } }
+        fun error(texto: String) { flow.value = Aviso(texto, true) }
+    }
+
+    private data class Aviso(val texto: String, val error: Boolean)
 
     private fun mensajeDeError(e: Exception): String = when (e) {
         is ProductoNoEncontradoException -> "No encontramos el producto ${e.codigo}"
