@@ -96,6 +96,20 @@ class ParserFechaCaducidadTest {
         assertNull(buscar("PRECIO 1.25", "0,89 EUR"))
         assertNull(buscar("CAD 31/02/2026"))
     }
+
+    @Test
+    fun diaYMesSinAnioDeUnaTapaDeYogur() {
+        // Tapa real: "10/12 1835 302 W2": día/mes + hora + lote
+        assertEquals(LocalDate.parse("2026-12-10"), buscar("10/12 1835 302 W2"))
+        assertEquals(LocalDate.parse("2027-01-05"), ParserFechaCaducidad.buscar(listOf("05/01"), LocalDate.parse("2026-12-20")))
+        assertEquals(LocalDate.parse("2026-11-10"), buscar("10/11"))
+    }
+
+    @Test
+    fun noConfundeMesAnioConDiaMes() {
+        assertEquals(LocalDate.parse("2027-02-28"), buscar("EXP 02/27"))
+        assertNull(buscar("LOTE 11/27"))
+    }
 }
 
 class SinGlutenTicketTest {
