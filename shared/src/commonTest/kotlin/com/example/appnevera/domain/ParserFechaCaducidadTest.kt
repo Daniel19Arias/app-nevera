@@ -96,17 +96,6 @@ class ParserFechaCaducidadTest {
         assertNull(buscar("PRECIO 1.25", "0,89 EUR"))
         assertNull(buscar("CAD 31/02/2026"))
     }
-}
-
-class SinGlutenTicketTest {
-    @Test
-    fun detectaSinGlutenEnElNombre() {
-        val r = com.example.appnevera.domain.ticket.ParserTicket.parsear(
-            listOf("1 PAN SIN GLUTEN 2,10", "1 LECHE ENTERA 0,89"),
-            LocalDate.parse("2026-11-14"),
-        )
-        assertEquals(listOf(true, false), r.lineas.map { it.alimento.sinGluten })
-    }
 
     @Test
     fun diaYMesSinAnioDeUnaTapaDeYogur() {
@@ -120,5 +109,16 @@ class SinGlutenTicketTest {
     fun noConfundeMesAnioConDiaMes() {
         assertEquals(LocalDate.parse("2027-02-28"), buscar("EXP 02/27"))
         assertNull(buscar("LOTE 11/27"))
+    }
+}
+
+class SinGlutenTicketTest {
+    @Test
+    fun detectaSinGlutenEnElNombre() {
+        val r = com.example.appnevera.domain.ticket.ParserTicket.parsear(
+            listOf("1 PAN SIN GLUTEN 2,10", "1 LECHE ENTERA 0,89"),
+            LocalDate.parse("2026-11-14"),
+        )
+        assertEquals(listOf(true, false), r.lineas.map { it.alimento.sinGluten })
     }
 }
