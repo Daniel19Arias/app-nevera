@@ -5,6 +5,7 @@ import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.data.InventarioRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.Gasto
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.model.LineaCompra
@@ -28,7 +29,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 /** Escrituras seguidas, fallos a medias y búsqueda de lo "agotado" por palabras. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -303,7 +306,7 @@ class InventarioViewModelConsistenciaTest {
     }
 
     @Test
-    fun volverALaNeveraNoAcortaLaCaducidad() = runTest {
+    fun sacarDelCongeladorALaNeveraAcortaLaCaducidad() = runTest {
         val enCongelador = alimento("Pollo").copy(
             ubicacion = Ubicacion.CONGELADOR,
             fechaCaducidad = LocalDate.parse("2027-02-11"),
@@ -317,8 +320,50 @@ class InventarioViewModelConsistenciaTest {
 
         vm.moverA("Pollo", Ubicacion.NEVERA)
 
+        val estado = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.NEVERA }
+        // Categoría de alimento() × días de vida útil desde hoy (13 nov), no los 90 del congelador
+        val esperado = hoy.plus(DatePeriod(days = enCongelador.categoria.diasVidaUtil))
+        assertEquals(esperado, estado.alimentos.single().fechaCaducidad)
+        assertTrue(estado.mensaje.orEmpty().contains("acortada"))
+    }
+
+    @Test
+    fun sacarUnCongeladoDelCongeladorDejaUnMargenCorto() = runTest {
+        val pizza = alimento("Pizza").copy(
+            categoria = Categoria.CONGELADOS,
+            ubicacion = Ubicacion.CONGELADOR,
+            fechaCaducidad = LocalDate.parse("2027-02-11"),
+        )
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(pizza)),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.moverA("Pizza", Ubicacion.NEVERA)
+
         val a = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.NEVERA }.alimentos.single()
-        assertEquals(LocalDate.parse("2027-02-11"), a.fechaCaducidad)
+        assertEquals(hoy.plus(DatePeriod(days = 3)), a.fechaCaducidad)
+    }
+
+    @Test
+    fun siLaFechaYaEraMasCortaNoSeAlarga() = runTest {
+        val corto = alimento("Pollo").copy(
+            ubicacion = Ubicacion.CONGELADOR,
+            fechaCaducidad = hoy.plus(DatePeriod(days = 1)),
+        )
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(corto)),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.moverA("Pollo", Ubicacion.NEVERA)
+
+        val a = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.NEVERA }.alimentos.single()
+        assertEquals(hoy.plus(DatePeriod(days = 1)), a.fechaCaducidad)
     }
 
     @Test

@@ -265,7 +265,8 @@ class InventarioViewModel(
 
     /**
      * Cambia un alimento de sitio. Al pasarlo al congelador o a la despensa la caducidad se amplía
-     * hasta la vida útil de ese sitio (nunca se acorta). Recuerda la elección para la próxima compra.
+     * hasta la vida útil de ese sitio. Al sacarlo del congelador a la nevera se acorta a lo que dura
+     * un producto descongelado (nunca se alarga). Recuerda la elección para la próxima compra.
      */
     fun moverA(id: String, ubicacion: Ubicacion) {
         guardando {
@@ -273,11 +274,21 @@ class InventarioViewModel(
             if (alimento.ubicacion == ubicacion) return@guardando
             val minima = hoy().plus(DatePeriod(days = ubicacion.diasMinimos))
             val ampliar = ubicacion.diasMinimos > 0 && alimento.fechaCaducidad < minima
-            repositorio.actualizar(
-                alimento.copy(ubicacion = ubicacion, fechaCaducidad = if (ampliar) minima else alimento.fechaCaducidad),
-            )
+            val descongelando = alimento.ubicacion == Ubicacion.CONGELADOR && ubicacion == Ubicacion.NEVERA
+            val tope = hoy().plus(DatePeriod(days = diasTrasDescongelar(alimento.categoria)))
+            val acortar = descongelando && alimento.fechaCaducidad > tope
+            val nuevaFecha = when {
+                ampliar -> minima
+                acortar -> tope
+                else -> alimento.fechaCaducidad
+            }
+            repositorio.actualizar(alimento.copy(ubicacion = ubicacion, fechaCaducidad = nuevaFecha))
             recordarUbicacion(alimento.nombre, ubicacion)
-            mensaje.value = "Movido a ${ubicacion.etiqueta}" + if (ampliar) ". Caducidad ampliada" else ""
+            mensaje.value = "Movido a ${ubicacion.etiqueta}" + when {
+                ampliar -> ". Caducidad ampliada"
+                acortar -> ". Caducidad acortada: una vez descongelado dura poco"
+                else -> ""
+            }
         }
     }
 
