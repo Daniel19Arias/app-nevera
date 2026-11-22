@@ -20,7 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.Ubicacion
+import com.example.appnevera.domain.model.coincideBusqueda
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.domain.model.unidades
 import com.example.appnevera.presentation.InventarioUiState
@@ -56,10 +62,12 @@ fun InventarioScreen(
     var filtro by remember { mutableStateOf<Categoria?>(null) }
     var sitio by remember { mutableStateOf<Ubicacion?>(null) }
     var abierto by remember { mutableStateOf<String?>(null) }
+    var consulta by remember { mutableStateOf("") }
 
-    val grupos = remember(estado.alimentos, sitio) {
+    val grupos = remember(estado.alimentos, sitio, consulta) {
         estado.alimentos
             .filter { sitio == null || it.ubicacion == sitio }
+            .filter { coincideBusqueda(it.nombre, consulta) }
             .groupBy { it.categoria }
             .map { (categoria, lista) -> categoria to lista.sortedBy { it.fechaCaducidad } }
             .sortedBy { (_, lista) -> lista.first().fechaCaducidad }
@@ -103,6 +111,24 @@ fun InventarioScreen(
         }
 
         item {
+            OutlinedTextField(
+                value = consulta,
+                onValueChange = { consulta = it.take(40) },
+                placeholder = { Text("Buscar producto") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (consulta.isNotEmpty()) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Borrar búsqueda",
+                            modifier = Modifier.clip(CircleShape).clickable { consulta = "" }.padding(4.dp),
+                        )
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            )
             Row(
                 modifier = Modifier
                     .padding(top = 4.dp, bottom = 8.dp)
@@ -145,7 +171,11 @@ fun InventarioScreen(
         if (visibles.isEmpty() && estado.alimentos.isNotEmpty()) {
             item {
                 Text(
-                    text = "No hay productos en ${sitio?.etiqueta?.lowercase() ?: "esta vista"}.",
+                    text = if (consulta.isNotBlank()) {
+                        "Ningún producto coincide con «${consulta.trim()}»."
+                    } else {
+                        "No hay productos en ${sitio?.etiqueta?.lowercase() ?: "esta vista"}."
+                    },
                     color = c.muted,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
