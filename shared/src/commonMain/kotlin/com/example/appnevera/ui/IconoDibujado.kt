@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Iconos del prototipo que no existen en material-icons-core, dibujados sobre una rejilla de 24 px. */
-internal enum class Icono { ESCANER, NEVERA, BARRAS, TICKET, RAYO, MENOS }
+internal enum class Icono { ESCANER, NEVERA, BARRAS, TICKET, RAYO, MENOS, OLLA }
 
 @Composable
 internal fun IconoDibujado(
@@ -76,6 +76,19 @@ internal fun IconoDibujado(
                 drawPath(p, tint, style = estilo)
             }
             Icono.MENOS -> linea(5f, 12f, 19f, 12f)
+            Icono.OLLA -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(5f * s, 10f * s),
+                    size = Size(14f * s, 9f * s),
+                    cornerRadius = CornerRadius(3f * s),
+                    style = estilo,
+                )
+                linea(3f, 12f, 5f, 12f)
+                linea(19f, 12f, 21f, 12f)
+                linea(9f, 5f, 9f, 7.5f)
+                linea(15f, 5f, 15f, 7.5f)
+            }
         }
     }
 }

@@ -68,7 +68,7 @@ import com.example.appnevera.presentation.compraDemo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Pantalla { INICIO, INVENTARIO, INFORME, ESCANER }
+private enum class Pantalla { INICIO, INVENTARIO, RECETAS, INFORME, ESCANER }
 
 /**
  * Punto de entrada de la UI compartida. Lo llaman MainActivity (Android) y el ViewController (iOS).
@@ -151,6 +151,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onMover = { alimento, ubicacion -> viewModel.moverA(alimento.id, ubicacion) },
                             onCerrarSesion = onCerrarSesion,
                         )
+                        Pantalla.RECETAS -> RecetasScreen(estado = estado)
                         Pantalla.INFORME -> InformeScreen(
                             gastos = estado.gastos,
                             hoy = estado.hoy,
@@ -178,9 +179,11 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                 BarraNavegacion(
                     inicioActivo = pantalla == Pantalla.INICIO || pantalla == Pantalla.ESCANER,
                     inventarioActivo = pantalla == Pantalla.INVENTARIO,
+                    recetasActivo = pantalla == Pantalla.RECETAS,
                     informeActivo = pantalla == Pantalla.INFORME,
                     onInicio = { pantalla = Pantalla.INICIO },
                     onInventario = { pantalla = Pantalla.INVENTARIO },
+                    onRecetas = { pantalla = Pantalla.RECETAS },
                     onInforme = { pantalla = Pantalla.INFORME },
                 )
             }
@@ -239,9 +242,11 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
 private fun BarraNavegacion(
     inicioActivo: Boolean,
     inventarioActivo: Boolean,
+    recetasActivo: Boolean,
     informeActivo: Boolean,
     onInicio: () -> Unit,
     onInventario: () -> Unit,
+    onRecetas: () -> Unit,
     onInforme: () -> Unit,
 ) {
     val c = Nevera.colores
@@ -251,13 +256,16 @@ private fun BarraNavegacion(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             ItemNavegacion("Inicio", inicioActivo, onInicio, Modifier.weight(1f)) { color ->
                 Icon(Icons.Filled.Home, null, tint = color, modifier = Modifier.size(22.dp))
             }
             ItemNavegacion("Inventario", inventarioActivo, onInventario, Modifier.weight(1f)) { color ->
                 IconoDibujado(Icono.NEVERA, color, tamano = 22.dp)
+            }
+            ItemNavegacion("Recetas", recetasActivo, onRecetas, Modifier.weight(1f)) { color ->
+                IconoDibujado(Icono.OLLA, color, tamano = 22.dp)
             }
             ItemNavegacion("Informe", informeActivo, onInforme, Modifier.weight(1f)) { color ->
                 Text("€", color = color, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
