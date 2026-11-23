@@ -277,8 +277,8 @@ private fun NeveraApp(
                 ModoSuperScreen(
                     compra = estado.compra,
                     onAlternar = viewModel::alternarCompra,
-                    onTerminar = {
-                        viewModel.vaciarComprados()
+                    onTerminar = { aNevera ->
+                        viewModel.terminarCompra(aNevera)
                         modoSuper = false
                     },
                     onCerrar = { modoSuper = false },
