@@ -45,6 +45,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -113,7 +114,7 @@ fun EscanerScreen(
     hoy: LocalDate,
     onCerrar: () -> Unit,
     onCodigoDetectado: (String) -> Unit,
-    onAnadirBorrador: (cantidad: Int, dias: Int, ubicacion: Ubicacion) -> Unit,
+    onAnadirBorrador: (cantidad: Int, dias: Int, ubicacion: Ubicacion, seguirEscaneando: Boolean) -> Unit,
     onTicketLeyendo: () -> Unit,
     onTicketLeido: (List<String>?) -> Unit,
     onDescartarTicket: () -> Unit,
@@ -128,6 +129,11 @@ fun EscanerScreen(
     var codigoLeido by remember { mutableStateOf<String?>(null) }
     var linterna by remember { mutableStateOf(false) }
     var dialogoManual by remember { mutableStateOf(false) }
+    // Escaneo seguido: tras añadir un producto el escáner sigue abierto para el siguiente
+    var seguirEscaneando by remember { mutableStateOf(false) }
+    var anadidosSesion by remember { mutableIntStateOf(0) }
+    // Último código añadido: la cámara sigue apuntándole un momento y no debe volver a leerse
+    var ultimoAnadido by remember { mutableStateOf<String?>(null) }
     var apuntandoFecha by remember { mutableStateOf(false) }
     // Ticket: línea cuya fecha se está escaneando, fechas leídas y líneas desmarcadas/marcadas por el usuario
     var lineaFecha by remember { mutableStateOf<Int?>(null) }
@@ -192,8 +198,11 @@ fun EscanerScreen(
             activa = !detectado && modo == ModoEscaner.BARRAS,
             linterna = linterna,
             onCodigoDetectado = { codigo ->
-                codigoLeido = codigo
-                fase = FaseEscaner.DETECTADO
+                if (codigo != ultimoAnadido) {
+                    ultimoAnadido = null
+                    codigoLeido = codigo
+                    fase = FaseEscaner.DETECTADO
+                }
             },
             solicitudCaptura = solicitudCaptura,
             recorte = RecorteCamara(
@@ -398,7 +407,17 @@ fun EscanerScreen(
                         borrador = borrador,
                         hoy = hoy,
                         onRepetir = { intento++ },
-                        onAnadir = onAnadirBorrador,
+                        onAnadir = { cantidad, dias, ubicacion ->
+                            onAnadirBorrador(cantidad, dias, ubicacion, seguirEscaneando)
+                            if (seguirEscaneando) {
+                                ultimoAnadido = codigoLeido
+                                anadidosSesion++
+                                intento++ // vuelve a buscar el siguiente código
+                            }
+                        },
+                        seguir = seguirEscaneando,
+                        onSeguir = { seguirEscaneando = it },
+                        anadidos = anadidosSesion,
                         fechaLeida = fechaLeida,
                         avisoFecha = avisoFecha,
                         onLeerFecha = {
@@ -541,6 +560,9 @@ private fun HojaCodigoBarras(
     fechaLeida: LocalDate?,
     avisoFecha: String?,
     onLeerFecha: () -> Unit,
+    seguir: Boolean,
+    onSeguir: (Boolean) -> Unit,
+    anadidos: Int,
 ) {
     val c = Nevera.colores
     when (borrador) {
@@ -670,7 +692,23 @@ private fun HojaCodigoBarras(
             if (avisoFecha != null) {
                 Text(avisoFecha, color = c.danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Seguir escaneando", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (anadidos > 0) "$anadidos añadidos en esta sesión" else "Tras añadir, sigue con el siguiente",
+                        color = c.muted,
+                        fontSize = 11.sp,
+                    )
+                }
+                Switch(checked = seguir, onCheckedChange = onSeguir)
+            }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BotonSecundario("Repetir", onRepetir)
                 BotonPrimario("Añadir a ${ubicacion.etiqueta.lowercase()}", { onAnadir(cantidad, dias, ubicacion) }, Modifier.weight(1f))
