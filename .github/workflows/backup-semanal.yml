@@ -1,0 +1,45 @@
+name: Backup semanal
+
+# Copia cifrada de los datos de la app (esquema public). Se guarda como artefacto privado del
+# repositorio durante 90 días. Secretos necesarios: SUPABASE_DB_URL y BACKUP_PASSPHRASE
+# (ver supabase/BACKUP.md para obtenerlos y para restaurar).
+on:
+  schedule:
+    - cron: "17 3 * * 0"   # domingos de madrugada
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comprobar secretos
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB" ] || [ -z "$PASS" ]; then
+            echo "::error::Faltan los secretos SUPABASE_DB_URL y/o BACKUP_PASSPHRASE (ver supabase/BACKUP.md)"
+            exit 1
+          fi
+      - name: Volcado y cifrado
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null 2>&1 || sudo apt-get install -y -qq postgresql-client >/dev/null
+          fecha=$(date +%F)
+          pg_dump "$DB" --schema=public --no-owner --no-privileges --format=custom -f "frescor-$fecha.dump"
+          test "$(stat -c %s "frescor-$fecha.dump")" -gt 1000
+          printf '%s' "$PASS" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "frescor-$fecha.dump.gpg" "frescor-$fecha.dump"
+          rm "frescor-$fecha.dump"
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-frescor
+          path: frescor-*.dump.gpg
+          retention-days: 90
+          if-no-files-found: error
