@@ -63,6 +63,7 @@ fun DashboardScreen(
     onModoSuper: () -> Unit,
     nombreHogar: String,
     onAjustes: () -> Unit,
+    onEscanear: () -> Unit,
     onAnadirManual: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -105,6 +106,10 @@ fun DashboardScreen(
                     .clickable(onClick = onAjustes)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
+        }
+
+        if (estado.alimentos.isEmpty() && estado.compra.isEmpty() && !estado.cargando) {
+            Bienvenida(onEscanear, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
 
         ResumenNevera(
@@ -352,6 +357,22 @@ private fun TarjetaProximo(alimento: Alimento, hoy: LocalDate) {
                 fontFamily = FontFamily.Monospace,
             )
         }
+    }
+}
+
+/** Primer uso: con la nevera y la lista vacías, explica en tres pasos cómo empezar. */
+@Composable
+private fun Bienvenida(onEscanear: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Nevera.colores
+    Column(modifier.fillMaxWidth().tarjeta().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Bienvenido a Frescor", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Para empezar:", color = c.muted, fontSize = 14.sp)
+        listOf(
+            "1  Escanea el código de un producto o el ticket de la compra.",
+            "2  Revisa la fecha de caducidad y dónde lo guardas.",
+            "3  Te aviso antes de que caduque y te propongo qué cocinar.",
+        ).forEach { Text(it, color = c.ink, fontSize = 14.sp) }
+        BotonPrimario("Escanear mi primer alimento", onEscanear, Modifier.fillMaxWidth())
     }
 }
 

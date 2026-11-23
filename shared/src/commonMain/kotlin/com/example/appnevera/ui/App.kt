@@ -182,6 +182,7 @@ private fun NeveraApp(
                             onConfirmarFecha = { alimento -> viewModel.confirmarFecha(alimento.id) },
                             onEditar = { alimento, datos -> viewModel.editarAlimento(alimento.id, datos) },
                             onAnadirSobras = viewModel::anadirSobras,
+                            onEscanear = { pantalla = Pantalla.ESCANER },
                         )
                         Pantalla.AJUSTES -> AjustesScreen(
                             preferencias = prefs,
@@ -214,6 +215,7 @@ private fun NeveraApp(
                             onModoSuper = { modoSuper = true },
                             nombreHogar = prefs.nombreHogar,
                             onAjustes = { pantalla = Pantalla.AJUSTES },
+                            onEscanear = { pantalla = Pantalla.ESCANER },
                             onAnadirSugerencia = viewModel::anadirSugerencia,
                             onAnadirManual = viewModel::anadirACompra,
                         )

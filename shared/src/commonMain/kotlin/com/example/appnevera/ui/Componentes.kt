@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -183,3 +185,36 @@ private fun BotonRedondo(
 @Composable
 internal fun paddingInferiorLista(): Dp =
     160.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
+
+/**
+ * Estado vacío de una pantalla: icono, título, explicación y, si procede, una acción.
+ * Es el mismo en todas partes para que "no hay nada" se vea siempre igual.
+ */
+@Composable
+internal fun EstadoVacio(
+    titulo: String,
+    texto: String,
+    modifier: Modifier = Modifier,
+    accion: Pair<String, () -> Unit>? = null,
+) {
+    val c = Nevera.colores
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.size(72.dp).clip(CircleShape).background(c.soft),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconoDibujado(Icono.NEVERA, c.brand, tamano = 36.dp)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(titulo, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(texto, color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+        if (accion != null) {
+            Spacer(Modifier.height(20.dp))
+            BotonPrimario(accion.first, accion.second, Modifier.fillMaxWidth())
+        }
+    }
+}

@@ -63,6 +63,7 @@ fun InventarioScreen(
     onConfirmarFecha: (Alimento) -> Unit,
     onEditar: (Alimento, DatosAlimento) -> Unit,
     onAnadirSobras: (nombre: String, dias: Int) -> Unit,
+    onEscanear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
@@ -200,12 +201,21 @@ fun InventarioScreen(
 
         if (estado.alimentos.isEmpty()) {
             item {
-                Text(
-                    text = "Tu nevera está vacía.\nPulsa «Escanear alimento» para añadir productos.",
-                    color = c.muted,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 32.dp),
-                )
+                // Mientras llegan los datos no se dice "vacía": parpadearía antes de mostrar los alimentos
+                if (estado.cargando) {
+                    Text(
+                        "Cargando tu nevera…",
+                        color = c.muted,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 32.dp),
+                    )
+                } else {
+                    EstadoVacio(
+                        titulo = "Tu nevera está vacía",
+                        texto = "Escanea un código de barras o un ticket para empezar.",
+                        accion = "Escanear alimento" to onEscanear,
+                    )
+                }
             }
         }
 
