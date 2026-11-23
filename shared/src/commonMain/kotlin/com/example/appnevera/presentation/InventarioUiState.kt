@@ -28,6 +28,8 @@ data class InventarioUiState(
     val cargando: Boolean = false,
     /** Mensaje puntual para mostrar al usuario (éxito o error). */
     val mensaje: String? = null,
+    /** El mensaje es un fallo (no se guardó o no se pudo cargar), no una confirmación. */
+    val mensajeEsError: Boolean = false,
     val hoy: LocalDate,
 ) {
     /** Alimentos caducados o que caducan en los próximos [UMBRAL_PROXIMO_DIAS] días. */

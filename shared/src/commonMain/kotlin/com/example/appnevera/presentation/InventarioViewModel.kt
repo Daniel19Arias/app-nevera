@@ -9,6 +9,7 @@ import com.example.appnevera.domain.gastos.resumenDe
 import com.example.appnevera.domain.model.Retirada
 import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.model.claveUbicacion
+import com.example.appnevera.domain.model.diasTrasDescongelar
 import com.example.appnevera.domain.model.sugerirUbicacion
 import com.example.appnevera.domain.repository.AjustesRepository
 import com.example.appnevera.domain.repository.RetiradaRepository
@@ -17,6 +18,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.DIAS_SOBRAS_POR_DEFECTO
+import com.example.appnevera.domain.model.MAX_DIAS_SOBRAS
+import com.example.appnevera.domain.model.diasTrasAbrir
 import com.example.appnevera.domain.model.Gasto
 import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.ItemCompra
@@ -57,7 +62,7 @@ class InventarioViewModel(
 ) : ViewModel() {
 
     private val cargando = MutableStateFlow(false)
-    private val mensaje = MutableStateFlow(mensajeInicial)
+    private val mensaje = Avisos(mensajeInicial)
     private val borrador = MutableStateFlow<Borrador>(Borrador.Ninguno)
     private val ticket = MutableStateFlow<EstadoTicket>(EstadoTicket.Ninguno)
     // Las escrituras van de una en una: dos toques seguidos leerían el mismo estado y se pisarían.
@@ -77,9 +82,8 @@ class InventarioViewModel(
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
         ),
-        cargando,
-        mensaje,
-    ) { alimentos, itemsCompra, extra, estaCargando, mensajeActual ->
+        combine(cargando, mensaje.flow, ::Pair),
+    ) { alimentos, itemsCompra, extra, (estaCargando, aviso) ->
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
@@ -90,7 +94,8 @@ class InventarioViewModel(
             borrador = extra.borrador,
             ticket = extra.ticket,
             cargando = estaCargando,
-            mensaje = mensajeActual,
+            mensaje = aviso?.texto,
+            mensajeEsError = aviso?.error == true,
             hoy = hoy(),
         )
     }.stateIn(
@@ -116,7 +121,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                mensaje.value = "No se pudieron cargar tus datos. Revisa tu conexión"
+                mensaje.error("No se pudieron cargar tus datos. Revisa tu conexión")
             } finally {
                 cargando.value = false
             }
@@ -134,7 +139,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                mensaje.value = mensajeDeError(e)
+                mensaje.error(mensajeDeError(e))
             } finally {
                 cargando.value = false
             }
@@ -265,7 +270,8 @@ class InventarioViewModel(
 
     /**
      * Cambia un alimento de sitio. Al pasarlo al congelador o a la despensa la caducidad se amplía
-     * hasta la vida útil de ese sitio (nunca se acorta). Recuerda la elección para la próxima compra.
+     * hasta la vida útil de ese sitio. Al sacarlo del congelador a la nevera se acorta a lo que dura
+     * un producto descongelado (nunca se alarga). Recuerda la elección para la próxima compra.
      */
     fun moverA(id: String, ubicacion: Ubicacion) {
         guardando {
@@ -273,11 +279,75 @@ class InventarioViewModel(
             if (alimento.ubicacion == ubicacion) return@guardando
             val minima = hoy().plus(DatePeriod(days = ubicacion.diasMinimos))
             val ampliar = ubicacion.diasMinimos > 0 && alimento.fechaCaducidad < minima
-            repositorio.actualizar(
-                alimento.copy(ubicacion = ubicacion, fechaCaducidad = if (ampliar) minima else alimento.fechaCaducidad),
-            )
+            val descongelando = alimento.ubicacion == Ubicacion.CONGELADOR && ubicacion == Ubicacion.NEVERA
+            val tope = hoy().plus(DatePeriod(days = diasTrasDescongelar(alimento.categoria)))
+            val acortar = descongelando && alimento.fechaCaducidad > tope
+            val nuevaFecha = when {
+                ampliar -> minima
+                acortar -> tope
+                else -> alimento.fechaCaducidad
+            }
+            repositorio.actualizar(alimento.copy(ubicacion = ubicacion, fechaCaducidad = nuevaFecha))
             recordarUbicacion(alimento.nombre, ubicacion)
-            mensaje.value = "Movido a ${ubicacion.etiqueta}" + if (ampliar) ". Caducidad ampliada" else ""
+            mensaje.value = "Movido a ${ubicacion.etiqueta}" + when {
+                ampliar -> ". Caducidad ampliada"
+                acortar -> ". Caducidad acortada: una vez descongelado dura poco"
+                else -> ""
+            }
+        }
+    }
+
+    /**
+     * Marca un producto como abierto: su caducidad pasa a lo que dura abierto según su categoría.
+     * Nunca la alarga: si ya caducaba antes, se queda como estaba.
+     */
+    fun marcarAbierto(id: String) {
+        guardando {
+            val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            val tope = hoy().plus(DatePeriod(days = diasTrasAbrir(alimento.categoria)))
+            if (alimento.fechaCaducidad <= tope) {
+                mensaje.value = "${alimento.nombre} ya caduca antes de ese plazo"
+                return@guardando
+            }
+            repositorio.actualizar(alimento.copy(fechaCaducidad = tope))
+            val dias = diasTrasAbrir(alimento.categoria)
+            mensaje.value = "Abierto: caduca en $dias ${if (dias == 1) "día" else "días"}"
+        }
+    }
+
+    /** Apunta comida cocinada que sobra: va a la nevera y caduca en [dias] días (1..[MAX_DIAS_SOBRAS]). */
+    fun anadirSobras(nombre: String, dias: Int = DIAS_SOBRAS_POR_DEFECTO) {
+        val limpio = nombre.trim().replace(Regex("\\s+"), " ").take(50)
+        if (limpio.isEmpty()) return
+        guardando {
+            val hoyLocal = hoy()
+            repositorio.anadir(
+                Alimento(
+                    id = nuevoId(),
+                    nombre = "$limpio (sobras)",
+                    codigoBarras = "",
+                    categoria = Categoria.OTROS,
+                    fechaCaducidad = hoyLocal.plus(DatePeriod(days = dias.coerceIn(1, MAX_DIAS_SOBRAS))),
+                    fechaRegistro = hoyLocal,
+                    ubicacion = Ubicacion.NEVERA,
+                ),
+            )
+            mensaje.value = "Sobras de $limpio apuntadas"
+        }
+    }
+
+    /** Añade a la lista de la compra los ingredientes que faltan para una receta; no repite lo que ya está. */
+    fun anadirFaltantesACompra(ingredientes: List<String>, receta: String) {
+        guardando {
+            val existentes = compras.observar().first().map { claveUbicacion(it.nombre) }.toMutableSet()
+            var nuevos = 0
+            for (nombre in ingredientes.map { it.trim() }.filter { it.isNotEmpty() }) {
+                if (existentes.add(claveUbicacion(nombre))) {
+                    compras.anadir(ItemCompra(id = nuevoId(), nombre = nombre, nota = "Para $receta"))
+                    nuevos++
+                }
+            }
+            mensaje.value = if (nuevos == 0) "Ya está todo en la lista" else "$nuevos añadidos a la compra"
         }
     }
 
@@ -346,7 +416,7 @@ class InventarioViewModel(
             }
             repositorio.eliminar(id)
             registrarRetirada(alimento, total, consumida = reponer)
-            if (reponer && compras.observar().first().none { it.nombre == alimento.nombre }) {
+            if (reponer && compras.observar().first().none { claveUbicacion(it.nombre) == claveUbicacion(alimento.nombre) }) {
                 compras.anadir(
                     ItemCompra(
                         id = nuevoId(),
@@ -356,6 +426,20 @@ class InventarioViewModel(
                 )
             }
             mensaje.value = if (reponer) "Consumido. Lo añadimos a la compra" else "Producto retirado"
+        }
+    }
+
+    /** Apunta en la lista de la compra algo escrito a mano ("sal", "papel de cocina"). */
+    fun anadirACompra(texto: String) {
+        val nombre = texto.trim().replace(Regex("\\s+"), " ").take(60)
+        if (nombre.isEmpty()) return
+        guardando {
+            if (compras.observar().first().any { claveUbicacion(it.nombre) == claveUbicacion(nombre) }) {
+                mensaje.value = "$nombre ya está en la lista"
+            } else {
+                compras.anadir(ItemCompra(id = nuevoId(), nombre = nombre, nota = "Añadido a mano"))
+                mensaje.value = "$nombre añadido a la compra"
+            }
         }
     }
 
@@ -395,7 +479,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                mensaje.value = "No se pudo guardar el cambio. Revisa tu conexión"
+                mensaje.error("No se pudo guardar el cambio. Revisa tu conexión")
             }
         }
     }
@@ -451,11 +535,12 @@ class InventarioViewModel(
         }
 
         // Lo que acabamos de comprar deja de estar "agotado" (se compara por palabras: "Empanada" no es "Pan").
-        val palabrasNuevas = nuevos.map { palabras(it.nombre) }
+        // Se compara el núcleo (primera palabra): "Chocolate con leche" no es "Leche".
+        val nucleosNuevos = nuevos.mapNotNull { nucleo(it.nombre) }
         compras.observar().first()
             .filter { item ->
-                val clave = palabras(item.nombre).firstOrNull()
-                clave != null && palabrasNuevas.any { clave in it }
+                val n = nucleo(item.nombre)
+                n != null && nucleosNuevos.any { mismoNucleo(n, it) }
             }
             .forEach { compras.eliminar(it.id) }
 
@@ -467,8 +552,22 @@ class InventarioViewModel(
         return nuevos
     }
 
-    private fun palabras(nombre: String): List<String> =
-        nombre.lowercase().split(' ', ',', '.', '-', '/', '(', ')').filter { it.isNotEmpty() }
+    private fun nucleo(nombre: String): String? =
+        claveUbicacion(nombre).split(' ').firstOrNull { it.isNotEmpty() }
+
+    private fun mismoNucleo(a: String, b: String): Boolean =
+        a == b || a == b + "S" || b == a + "S" || a == b + "ES" || b == a + "ES"
+
+    /** Aviso para el usuario: un [error] cambia su aspecto y se queda más tiempo en pantalla. */
+    private class Avisos(inicial: String?) {
+        val flow = MutableStateFlow(inicial?.let { Aviso(it, false) })
+        var value: String?
+            get() = flow.value?.texto
+            set(v) { flow.value = v?.let { Aviso(it, false) } }
+        fun error(texto: String) { flow.value = Aviso(texto, true) }
+    }
+
+    private data class Aviso(val texto: String, val error: Boolean)
 
     private fun mensajeDeError(e: Exception): String = when (e) {
         is ProductoNoEncontradoException -> "No encontramos el producto ${e.codigo}"

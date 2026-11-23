@@ -34,7 +34,11 @@ import com.example.appnevera.presentation.InventarioUiState
 
 /** Recetas que se pueden hacer con lo que hay en la nevera, empezando por lo que caduca antes. */
 @Composable
-fun RecetasScreen(estado: InventarioUiState, modifier: Modifier = Modifier) {
+fun RecetasScreen(
+    estado: InventarioUiState,
+    onAnadirFaltan: (RecetaSugerida) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val c = Nevera.colores
     val sugeridas = remember(estado.alimentos, estado.hoy) {
         sugerirRecetas(CATALOGO_RECETAS, estado.alimentos, estado.hoy)
@@ -76,6 +80,7 @@ fun RecetasScreen(estado: InventarioUiState, modifier: Modifier = Modifier) {
                 hoy = estado.hoy,
                 abierta = abierta == sug.receta.nombre,
                 onAlternar = { abierta = if (abierta == sug.receta.nombre) null else sug.receta.nombre },
+                onAnadirFaltan = { onAnadirFaltan(sug) },
             )
         }
     }
@@ -87,6 +92,7 @@ private fun TarjetaReceta(
     hoy: kotlinx.datetime.LocalDate,
     abierta: Boolean,
     onAlternar: () -> Unit,
+    onAnadirFaltan: () -> Unit,
 ) {
     val c = Nevera.colores
     Column(Modifier.fillMaxWidth().tarjeta().clickable(onClick = onAlternar).padding(16.dp)) {
@@ -123,6 +129,20 @@ private fun TarjetaReceta(
             color = if (sug.faltan.isEmpty()) c.ok else c.muted,
             fontSize = 13.sp,
         )
+        if (sug.faltan.isNotEmpty()) {
+            Text(
+                text = "Añadir lo que falta a la compra",
+                color = c.brand,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clip(CircleShape)
+                    .background(c.soft)
+                    .clickable(onClick = onAnadirFaltan)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
         if (abierta) {
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = c.line)

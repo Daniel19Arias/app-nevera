@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -150,9 +151,16 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onConsumir = viewModel::consumir,
                             onLeerFecha = { alimentoFecha = it },
                             onMover = { alimento, ubicacion -> viewModel.moverA(alimento.id, ubicacion) },
+                            onAbrir = { alimento -> viewModel.marcarAbierto(alimento.id) },
+                            onAnadirSobras = viewModel::anadirSobras,
                             onCerrarSesion = onCerrarSesion,
                         )
-                        Pantalla.RECETAS -> RecetasScreen(estado = estado)
+                        Pantalla.RECETAS -> RecetasScreen(
+                            estado = estado,
+                            onAnadirFaltan = { sug ->
+                                viewModel.anadirFaltantesACompra(sug.faltan.map { it.texto }, sug.receta.nombre)
+                            },
+                        )
                         Pantalla.INFORME -> InformeScreen(
                             gastos = estado.gastos,
                             hoy = estado.hoy,
@@ -170,6 +178,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onVaciarComprados = viewModel::vaciarComprados,
                             onModoSuper = { modoSuper = true },
                             onAnadirSugerencia = viewModel::anadirSugerencia,
+                            onAnadirManual = viewModel::anadirACompra,
                         )
                     }
                     // Dentro del área de contenido: queda siempre encima de la barra, crezca lo que crezca el texto
@@ -245,6 +254,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
 
             AvisoSuperior(
                 mensaje = estado.mensaje,
+                esError = estado.mensajeEsError,
                 onOcultar = viewModel::mensajeMostrado,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
@@ -339,16 +349,20 @@ private fun BotonEscanear(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun AvisoSuperior(
     mensaje: String?,
+    esError: Boolean,
     onOcultar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
     var ultimo by remember { mutableStateOf("") }
     if (mensaje != null) ultimo = mensaje
+    // El aspecto de error se recuerda mientras dura el fundido de salida
+    var ultimoEsError by remember { mutableStateOf(false) }
+    if (mensaje != null) ultimoEsError = esError
 
     LaunchedEffect(mensaje) {
         if (mensaje != null) {
-            delay(2_600)
+            delay(if (esError) 5_500 else 2_600)
             onOcultar()
         }
     }
@@ -371,10 +385,14 @@ private fun AvisoSuperior(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
-                modifier = Modifier.size(20.dp).clip(CircleShape).background(c.mint),
+                modifier = Modifier.size(20.dp).clip(CircleShape).background(if (ultimoEsError) c.danger else c.mint),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Check, null, tint = Color(0xFF10281C), modifier = Modifier.size(13.dp))
+                if (ultimoEsError) {
+                    Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                } else {
+                    Icon(Icons.Filled.Check, null, tint = Color(0xFF10281C), modifier = Modifier.size(13.dp))
+                }
             }
             Text(ultimo, color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }

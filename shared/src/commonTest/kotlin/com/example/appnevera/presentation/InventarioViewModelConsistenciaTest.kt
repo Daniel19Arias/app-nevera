@@ -5,11 +5,13 @@ import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.data.InventarioRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.Gasto
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.repository.AlimentoRemoteDataSource
+import com.example.appnevera.domain.repository.CompraRepository
 import com.example.appnevera.domain.repository.GastoRepository
 import com.example.appnevera.domain.repository.InventarioRepository
 import com.example.appnevera.domain.repository.ProductoNoEncontradoException
@@ -28,7 +30,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 /** Escrituras seguidas, fallos a medias y búsqueda de lo "agotado" por palabras. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,6 +70,16 @@ class InventarioViewModelConsistenciaTest {
             // Como los repositorios reales, sin líneas no hace ninguna petición y no falla.
             if (lineas.isNotEmpty()) throw IllegalStateException("sin red")
         }
+    }
+
+    /** Lista de la compra que no puede guardar nada, como sin conexión. */
+    private class CompraSinRed : CompraRepository {
+        private val base = CompraRepositoryEnMemoria()
+        override fun observar() = base.observar()
+        override suspend fun refrescar() = base.refrescar()
+        override suspend fun anadir(item: ItemCompra) = throw IllegalStateException("sin red")
+        override suspend fun alternarMarcado(id: String) = base.alternarMarcado(id)
+        override suspend fun eliminar(id: String) = base.eliminar(id)
     }
 
     private fun alimento(nombre: String, cantidad: String = "1 ud") = Alimento(
@@ -303,7 +317,7 @@ class InventarioViewModelConsistenciaTest {
     }
 
     @Test
-    fun volverALaNeveraNoAcortaLaCaducidad() = runTest {
+    fun sacarDelCongeladorALaNeveraAcortaLaCaducidad() = runTest {
         val enCongelador = alimento("Pollo").copy(
             ubicacion = Ubicacion.CONGELADOR,
             fechaCaducidad = LocalDate.parse("2027-02-11"),
@@ -317,8 +331,50 @@ class InventarioViewModelConsistenciaTest {
 
         vm.moverA("Pollo", Ubicacion.NEVERA)
 
+        val estado = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.NEVERA }
+        // Categoría de alimento() × días de vida útil desde hoy (13 nov), no los 90 del congelador
+        val esperado = hoy.plus(DatePeriod(days = enCongelador.categoria.diasVidaUtil))
+        assertEquals(esperado, estado.alimentos.single().fechaCaducidad)
+        assertTrue(estado.mensaje.orEmpty().contains("acortada"))
+    }
+
+    @Test
+    fun sacarUnCongeladoDelCongeladorDejaUnMargenCorto() = runTest {
+        val pizza = alimento("Pizza").copy(
+            categoria = Categoria.CONGELADOS,
+            ubicacion = Ubicacion.CONGELADOR,
+            fechaCaducidad = LocalDate.parse("2027-02-11"),
+        )
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(pizza)),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.moverA("Pizza", Ubicacion.NEVERA)
+
         val a = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.NEVERA }.alimentos.single()
-        assertEquals(LocalDate.parse("2027-02-11"), a.fechaCaducidad)
+        assertEquals(hoy.plus(DatePeriod(days = 3)), a.fechaCaducidad)
+    }
+
+    @Test
+    fun siLaFechaYaEraMasCortaNoSeAlarga() = runTest {
+        val corto = alimento("Pollo").copy(
+            ubicacion = Ubicacion.CONGELADOR,
+            fechaCaducidad = hoy.plus(DatePeriod(days = 1)),
+        )
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(listOf(corto)),
+            remoto = RemotoVacio,
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.moverA("Pollo", Ubicacion.NEVERA)
+
+        val a = vm.uiState.first { it.alimentos.single().ubicacion == Ubicacion.NEVERA }.alimentos.single()
+        assertEquals(hoy.plus(DatePeriod(days = 1)), a.fechaCaducidad)
     }
 
     @Test
@@ -354,5 +410,68 @@ class InventarioViewModelConsistenciaTest {
         vm.uiState.first { it.alimentos.isNotEmpty() }
 
         assertEquals(Ubicacion.DESPENSA, ajustes.observarUbicaciones().value["PAN"])
+    }
+
+    @Test
+    fun anadirAMano_noDuplicaNiConOtraEscritura() = runTest {
+        val vm = InventarioViewModel(repositorio = InventarioRepositoryEnMemoria(), remoto = RemotoVacio, hoy = { hoy })
+        vm.uiState.value
+
+        vm.anadirACompra("  Sal ")
+        vm.anadirACompra("sal")
+        vm.anadirACompra("   ")
+
+        val estado = vm.uiState.first { it.compra.isNotEmpty() }
+        assertEquals(listOf("Sal"), estado.compra.map { it.nombre })
+        assertEquals("sal ya está en la lista", estado.mensaje)
+        assertEquals(false, estado.mensajeEsError)
+    }
+
+    @Test
+    fun comprarChocolateConLecheNoQuitaLaLecheDeLaCompra() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            compras = CompraRepositoryEnMemoria(listOf(ItemCompra("c1", "Leche", ""))),
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirAlimentos(listOf(alimento("Chocolate con leche")))
+
+        assertEquals(listOf("Leche"), vm.uiState.first { it.alimentos.isNotEmpty() }.compra.map { it.nombre })
+    }
+
+    @Test
+    fun comprarLecheEnteraQuitaLecheDeLaCompraAunqueVengaEnPlural() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            compras = CompraRepositoryEnMemoria(listOf(ItemCompra("c1", "LECHES", ""))),
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirAlimentos(listOf(alimento("Leche entera 1 L")))
+
+        assertTrue(vm.uiState.first { it.alimentos.isNotEmpty() }.compra.isEmpty())
+    }
+
+    @Test
+    fun siNoSePuedeGuardarElAvisoEsDeError() = runTest {
+        val vm = InventarioViewModel(
+            repositorio = InventarioRepositoryEnMemoria(),
+            remoto = RemotoVacio,
+            compras = CompraSinRed(),
+            hoy = { hoy },
+        )
+        vm.uiState.value
+
+        vm.anadirACompra("Sal")
+
+        val estado = vm.uiState.first { it.mensaje != null }
+        assertEquals(true, estado.mensajeEsError)
+        vm.mensajeMostrado()
+        assertEquals(false, vm.uiState.first { it.mensaje == null }.mensajeEsError)
     }
 }

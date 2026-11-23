@@ -40,6 +40,10 @@ fun sugerirUbicacion(nombre: String, categoria: Categoria): Ubicacion {
 }
 
 /** Nombre normalizado (mayúsculas, sin acentos ni signos) para reconocer el mismo producto entre compras. */
+/** Días que dura en la nevera algo ya descongelado. Un "congelado" no es de nevera: se toma un margen corto. */
+fun diasTrasDescongelar(categoria: Categoria): Int =
+    if (categoria == Categoria.CONGELADOS) 3 else categoria.diasVidaUtil
+
 fun claveUbicacion(nombre: String): String {
     val sb = StringBuilder(nombre.length)
     for (ch in nombre.uppercase()) {
