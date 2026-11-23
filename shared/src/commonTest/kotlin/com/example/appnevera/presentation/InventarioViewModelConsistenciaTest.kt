@@ -78,6 +78,7 @@ class InventarioViewModelConsistenciaTest {
         override fun observar() = base.observar()
         override suspend fun refrescar() = base.refrescar()
         override suspend fun anadir(item: ItemCompra) = throw IllegalStateException("sin red")
+        override suspend fun actualizarCantidad(id: String, cantidad: Int) = base.actualizarCantidad(id, cantidad)
         override suspend fun alternarMarcado(id: String) = base.alternarMarcado(id)
         override suspend fun eliminar(id: String) = base.eliminar(id)
     }

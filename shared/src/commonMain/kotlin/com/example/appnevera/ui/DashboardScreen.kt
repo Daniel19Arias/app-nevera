@@ -59,6 +59,7 @@ fun DashboardScreen(
     onVerTodo: () -> Unit,
     onAlternarCompra: (String) -> Unit,
     onQuitarCompra: (String) -> Unit,
+    onCantidadCompra: (String, Int) -> Unit,
     onVaciarComprados: () -> Unit,
     onAnadirSugerencia: (String) -> Unit,
     onModoSuper: () -> Unit,
@@ -185,6 +186,7 @@ fun DashboardScreen(
             compra = estado.compra,
             onAlternar = onAlternarCompra,
             onQuitar = onQuitarCompra,
+            onCantidad = onCantidadCompra,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
         AnadirManual(onAnadir = onAnadirManual, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
@@ -421,6 +423,7 @@ private fun ListaCompra(
     compra: List<com.example.appnevera.domain.model.ItemCompra>,
     onAlternar: (String) -> Unit,
     onQuitar: (String) -> Unit,
+    onCantidad: (String, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
@@ -469,6 +472,10 @@ private fun ListaCompra(
                         textDecoration = if (item.marcado) TextDecoration.LineThrough else null,
                     )
                     Text(item.nota, color = c.muted, fontSize = 12.sp)
+                    if (!item.marcado) {
+                        Spacer(Modifier.height(6.dp))
+                        Stepper(item.cantidad, { onCantidad(item.id, it) })
+                    }
                 }
                 Icon(
                     Icons.Filled.Close,

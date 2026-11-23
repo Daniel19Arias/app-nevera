@@ -81,4 +81,27 @@ class InventarioViewModelTerminarCompraTest {
         assertTrue(e.alimentos.isEmpty())
         assertEquals(1, e.compra.size)
     }
+
+    @Test
+    fun cambiarLaCantidadDeUnArticuloSeAcotaDe1A99() = runTest {
+        val vm = vm(listOf(ItemCompra("1", "Leche", "")))
+
+        vm.cambiarCantidadCompra("1", 6)
+        assertEquals(6, vm.uiState.first { it.compra.single().cantidad == 6 }.compra.single().cantidad)
+
+        vm.cambiarCantidadCompra("1", 0)
+        assertEquals(1, vm.uiState.first { it.compra.single().cantidad == 1 }.compra.single().cantidad)
+
+        vm.cambiarCantidadCompra("1", 500)
+        assertEquals(99, vm.uiState.first { it.compra.single().cantidad == 99 }.compra.single().cantidad)
+    }
+
+    @Test
+    fun alPasarANeveraSeConservanLasUnidadesCompradas() = runTest {
+        val vm = vm(listOf(ItemCompra("1", "Yogur", "", marcado = true, cantidad = 4)))
+
+        vm.terminarCompra(aNevera = setOf("1"))
+
+        assertEquals("4 uds", vm.uiState.first { it.alimentos.isNotEmpty() }.alimentos.single().cantidad)
+    }
 }

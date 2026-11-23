@@ -45,6 +45,7 @@ class InventarioViewModelReintentarTest {
             base.anadir(item)
         }
         override suspend fun alternarMarcado(id: String) = base.alternarMarcado(id)
+        override suspend fun actualizarCantidad(id: String, cantidad: Int) = base.actualizarCantidad(id, cantidad)
         override suspend fun eliminar(id: String) = base.eliminar(id)
     }
 

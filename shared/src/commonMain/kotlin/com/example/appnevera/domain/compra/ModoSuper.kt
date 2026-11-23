@@ -37,7 +37,7 @@ fun seccionesDeCompra(pendientes: List<ItemCompra>): List<SeccionCompra> {
  * Convierte un artículo comprado en un alimento de la nevera: categoría por el nombre, ubicación
  * propuesta (despensa para los secos, congelador para los congelados…) y caducidad por esa vida útil.
  */
-fun alimentoDeCompra(nombre: String, hoy: kotlinx.datetime.LocalDate): com.example.appnevera.domain.model.Alimento {
+fun alimentoDeCompra(nombre: String, hoy: kotlinx.datetime.LocalDate, unidades: Int = 1): com.example.appnevera.domain.model.Alimento {
     val categoria = ParserTicket.categoriaDe(nombre) ?: Categoria.OTROS
     val ubicacion = com.example.appnevera.domain.model.sugerirUbicacion(nombre, categoria)
     return com.example.appnevera.domain.model.Alimento(
@@ -47,7 +47,7 @@ fun alimentoDeCompra(nombre: String, hoy: kotlinx.datetime.LocalDate): com.examp
         categoria = categoria,
         fechaCaducidad = hoy.plus(kotlinx.datetime.DatePeriod(days = ubicacion.diasVidaUtil(categoria))),
         fechaRegistro = hoy,
-        cantidad = "1 ud",
+        cantidad = com.example.appnevera.domain.model.textoUnidades(unidades.coerceIn(1, 99)),
         ubicacion = ubicacion,
     )
 }

@@ -218,7 +218,7 @@ private fun FilaSuper(item: ItemCompra, onAlternar: (String) -> Unit) {
         }
         Spacer(Modifier.width(16.dp))
         Text(
-            item.nombre,
+            if (item.cantidad > 1) "${item.nombre}  ×${item.cantidad}" else item.nombre,
             color = if (item.marcado) c.muted else c.ink,
             fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,

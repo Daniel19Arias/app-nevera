@@ -215,6 +215,7 @@ private fun NeveraApp(
                             onVerTodo = { pantalla = Pantalla.INVENTARIO },
                             onAlternarCompra = viewModel::alternarCompra,
                             onQuitarCompra = viewModel::quitarDeCompra,
+                            onCantidadCompra = viewModel::cambiarCantidadCompra,
                             onVaciarComprados = viewModel::vaciarComprados,
                             onModoSuper = { modoSuper = true },
                             nombreHogar = prefs.nombreHogar,
