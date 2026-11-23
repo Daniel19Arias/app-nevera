@@ -200,6 +200,8 @@ private fun NeveraApp(
                             preferencias = prefs,
                             presupuesto = estado.presupuesto,
                             onGuardarPresupuesto = viewModel::guardarPresupuesto,
+                            avisos = viewModel.avisos.collectAsState().value,
+                            onGuardarAvisos = viewModel::guardarAvisos,
                             email = email,
                             onCerrarSesion = onCerrarSesion,
                         )
