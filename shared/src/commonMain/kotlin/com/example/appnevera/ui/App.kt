@@ -256,7 +256,11 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
             AvisoSuperior(
                 mensaje = estado.mensaje,
                 esError = estado.mensajeEsError,
-                accion = if (estado.deshacerDisponible) "Deshacer" to viewModel::deshacer else null,
+                accion = when {
+                    estado.deshacerDisponible -> "Deshacer" to viewModel::deshacer
+                    estado.mensajeEsError && estado.reintentarDisponible -> "Reintentar" to viewModel::reintentar
+                    else -> null
+                },
                 onOcultar = viewModel::mensajeMostrado,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
