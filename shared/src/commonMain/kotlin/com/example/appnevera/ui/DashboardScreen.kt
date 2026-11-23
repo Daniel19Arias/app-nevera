@@ -17,6 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +60,7 @@ fun DashboardScreen(
     onQuitarCompra: (String) -> Unit,
     onVaciarComprados: () -> Unit,
     onAnadirSugerencia: (String) -> Unit,
+    onAnadirManual: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
@@ -142,6 +152,7 @@ fun DashboardScreen(
             onQuitar = onQuitarCompra,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
+        AnadirManual(onAnadir = onAnadirManual, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
         val sugerencias = estado.sugerencias
         if (sugerencias.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
@@ -312,6 +323,45 @@ private fun TarjetaProximo(alimento: Alimento, hoy: LocalDate) {
                 fontFamily = FontFamily.Monospace,
             )
         }
+    }
+}
+
+/** Campo para apuntar a mano algo que no sale de la nevera ("sal", "papel de cocina"). */
+@Composable
+private fun AnadirManual(onAnadir: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = Nevera.colores
+    var texto by remember { mutableStateOf("") }
+    val enviar = {
+        if (texto.isNotBlank()) {
+            onAnadir(texto)
+            texto = ""
+        }
+    }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = texto,
+            onValueChange = { texto = it.take(60) },
+            placeholder = { Text("Añadir a la lista (sal, papel…)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { enviar() }),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Añadir",
+            color = if (texto.isNotBlank()) c.brand else c.muted,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(c.soft)
+                .clickable(enabled = texto.isNotBlank(), onClick = enviar)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        )
     }
 }
 
