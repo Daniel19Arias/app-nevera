@@ -13,6 +13,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -175,9 +177,26 @@ private fun NeveraApp(
     }
 
     Surface(color = c.bg, contentColor = c.ink, modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // En horizontal (móvil girado o tablet) la barra pasa a un lateral para no quitar altura útil
+            val horizontal = maxWidth > maxHeight && maxWidth >= 560.dp
+            ContenedorAdaptable(
+                horizontal = horizontal,
+                barra = {
+                    BarraNavegacion(
+                        lateral = horizontal,
+                        inicioActivo = pantalla == Pantalla.INICIO || pantalla == Pantalla.ESCANER,
+                        inventarioActivo = pantalla == Pantalla.INVENTARIO,
+                        recetasActivo = pantalla == Pantalla.RECETAS,
+                        informeActivo = pantalla == Pantalla.INFORME,
+                        onInicio = { pantalla = Pantalla.INICIO },
+                        onInventario = { pantalla = Pantalla.INVENTARIO },
+                        onRecetas = { pantalla = Pantalla.RECETAS },
+                        onInforme = { pantalla = Pantalla.INFORME },
+                    )
+                },
+            ) { areaContenido ->
+                Box(areaContenido.statusBarsPadding()) {
                     if (estado.cargando) {
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
@@ -252,16 +271,6 @@ private fun NeveraApp(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                     )
                 }
-                BarraNavegacion(
-                    inicioActivo = pantalla == Pantalla.INICIO || pantalla == Pantalla.ESCANER,
-                    inventarioActivo = pantalla == Pantalla.INVENTARIO,
-                    recetasActivo = pantalla == Pantalla.RECETAS,
-                    informeActivo = pantalla == Pantalla.INFORME,
-                    onInicio = { pantalla = Pantalla.INICIO },
-                    onInventario = { pantalla = Pantalla.INVENTARIO },
-                    onRecetas = { pantalla = Pantalla.RECETAS },
-                    onInforme = { pantalla = Pantalla.INFORME },
-                )
             }
 
             if (pantalla == Pantalla.ESCANER) {
@@ -336,6 +345,7 @@ private fun NeveraApp(
 
 @Composable
 private fun BarraNavegacion(
+    lateral: Boolean,
     inicioActivo: Boolean,
     inventarioActivo: Boolean,
     recetasActivo: Boolean,
@@ -352,28 +362,64 @@ private fun BarraNavegacion(
         androidx.compose.ui.platform.LocalDensity provides
             androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.3f)),
     ) {
-    Column(Modifier.fillMaxWidth().background(c.surface)) {
-        HorizontalDivider(color = c.line)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            ItemNavegacion("Inicio", inicioActivo, onInicio, Modifier.weight(1f)) { color ->
-                Icon(Icons.Filled.Home, null, tint = color, modifier = Modifier.size(22.dp))
-            }
-            ItemNavegacion("Inventario", inventarioActivo, onInventario, Modifier.weight(1f)) { color ->
-                IconoDibujado(Icono.NEVERA, color, tamano = 22.dp)
-            }
-            ItemNavegacion("Recetas", recetasActivo, onRecetas, Modifier.weight(1f)) { color ->
-                IconoDibujado(Icono.OLLA, color, tamano = 22.dp)
-            }
-            ItemNavegacion("Informe", informeActivo, onInforme, Modifier.weight(1f)) { color ->
-                Text("€", color = color, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-            }
+    val items: @Composable (Modifier) -> Unit = { m ->
+        ItemNavegacion("Inicio", inicioActivo, onInicio, m) { color ->
+            Icon(Icons.Filled.Home, null, tint = color, modifier = Modifier.size(22.dp))
+        }
+        ItemNavegacion("Inventario", inventarioActivo, onInventario, m) { color ->
+            IconoDibujado(Icono.NEVERA, color, tamano = 22.dp)
+        }
+        ItemNavegacion("Recetas", recetasActivo, onRecetas, m) { color ->
+            IconoDibujado(Icono.OLLA, color, tamano = 22.dp)
+        }
+        ItemNavegacion("Informe", informeActivo, onInforme, m) { color ->
+            Text("€", color = color, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
+    if (lateral) {
+        Row(Modifier.fillMaxHeight().background(c.surface)) {
+            Column(
+                modifier = Modifier
+                    .width(88.dp)
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceEvenly,
+            ) { items(Modifier.fillMaxWidth()) }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().background(c.surface)) {
+            HorizontalDivider(color = c.line)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) { items(Modifier.weight(1f)) }
+        }
+    }
+    }
+}
+
+/** Contenido más barra: abajo en vertical, a la izquierda en horizontal. */
+@Composable
+private fun ContenedorAdaptable(
+    horizontal: Boolean,
+    barra: @Composable () -> Unit,
+    contenido: @Composable (Modifier) -> Unit,
+) {
+    if (horizontal) {
+        Row(Modifier.fillMaxSize()) {
+            barra()
+            contenido(Modifier.weight(1f).fillMaxHeight())
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            contenido(Modifier.weight(1f).fillMaxWidth())
+            barra()
+        }
     }
 }
 
