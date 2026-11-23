@@ -386,3 +386,16 @@ alter table public.ajustes add column if not exists recetas_favoritas jsonb not 
 
 -- Una sola vez, al crear la columna: lo que ya era de la categoría Congelados pasa al congelador.
 --   update public.alimentos set ubicacion = 'CONGELADOR' where categoria = 'CONGELADOS' and ubicacion = 'NEVERA';
+
+-- ---------- Integridad: al borrar un usuario se borran sus datos ----------
+-- Sin esto, borrar un usuario de auth.users fallaba (o dejaba filas huérfanas) en estas tablas.
+do $$
+declare t text;
+begin
+  foreach t in array array['gastos', 'compras_lineas', 'retiradas', 'ajustes'] loop
+    execute format('alter table public.%I drop constraint if exists %I', t, t || '_user_id_fkey');
+    execute format(
+      'alter table public.%I add constraint %I foreign key (user_id) references auth.users (id) on delete cascade',
+      t, t || '_user_id_fkey');
+  end loop;
+end $$;

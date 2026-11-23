@@ -48,16 +48,9 @@ class GastoRepositorySupabase(
     override fun observar(): Flow<List<Gasto>> = items
 
     override suspend fun refrescar() {
-        val filas: List<GastoDto> = client.get("gastos") {
-            parameter("select", "id,fecha,total")
-            parameter("order", "fecha.asc")
-        }.body()
+        val filas: List<GastoDto> = client.leerTodo("gastos", "id,fecha,total", "fecha.asc,id.asc")
         items.value = filas.map { Gasto(it.id, it.fecha, it.total) }
-        val lineas: List<LineaCompraDto> = client.get("compras_lineas") {
-            parameter("select", "fecha,nombre,unidades,importe,gasto_id")
-            parameter("order", "fecha.desc")
-            parameter("limit", "2000")
-        }.body()
+        val lineas: List<LineaCompraDto> = client.leerTodo("compras_lineas", "fecha,nombre,unidades,importe,gasto_id", "fecha.desc,id.asc")
         historial.value = lineas.map { LineaCompra(it.fecha, it.nombre, it.unidades, it.importe, it.gastoId) }
     }
 

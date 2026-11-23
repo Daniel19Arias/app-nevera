@@ -41,11 +41,7 @@ class RetiradaRepositorySupabase(private val client: HttpClient) : RetiradaRepos
     override fun observar(): Flow<List<Retirada>> = items
 
     override suspend fun refrescar() {
-        val filas: List<RetiradaDto> = client.get("retiradas") {
-            parameter("select", "id,fecha,nombre,categoria,unidades,motivo")
-            parameter("order", "fecha.desc")
-            parameter("limit", "5000")
-        }.body()
+        val filas: List<RetiradaDto> = client.leerTodo("retiradas", "id,fecha,nombre,categoria,unidades,motivo", "fecha.desc,id.asc")
         items.value = filas.map {
             Retirada(it.id, it.fecha, it.nombre, it.categoria, it.unidades, it.motivo == MOTIVO_CONSUMIDO)
         }

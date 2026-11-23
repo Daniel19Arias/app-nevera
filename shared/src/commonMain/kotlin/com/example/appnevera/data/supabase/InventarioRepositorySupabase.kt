@@ -36,10 +36,7 @@ class InventarioRepositorySupabase(
     }
 
     override suspend fun refrescar() {
-        val filas: List<AlimentoDto> = client.get("alimentos") {
-            parameter("select", "*")
-            parameter("order", "fecha_caducidad.asc")
-        }.body()
+        val filas: List<AlimentoDto> = client.leerTodo("alimentos", "*", "fecha_caducidad.asc,id.asc")
         alimentos.value = filas.map { it.aDominio() }
     }
 
