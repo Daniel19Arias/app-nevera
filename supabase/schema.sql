@@ -381,6 +381,8 @@ alter table public.ajustes add column if not exists basicos jsonb not null defau
 -- Cuándo avisar de lo que caduca: hora (de España) y días ISO (1 = lunes ... 7 = domingo)
 alter table public.ajustes add column if not exists aviso_hora smallint not null default 8 check (aviso_hora between 0 and 23);
 alter table public.ajustes add column if not exists aviso_dias smallint[] not null default '{1,2,3,4,5,6,7}';
+-- Recetas escritas por el usuario (lista de {nombre, minutos, ingredientes[], pasos[]})
+alter table public.ajustes add column if not exists recetas_propias jsonb not null default '[]'::jsonb;
 -- Nombres de las recetas favoritas
 alter table public.ajustes add column if not exists recetas_favoritas jsonb not null default '[]'::jsonb;
 
