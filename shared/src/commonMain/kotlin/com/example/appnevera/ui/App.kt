@@ -198,6 +198,8 @@ private fun NeveraApp(
                         )
                         Pantalla.RECETAS -> RecetasScreen(
                             estado = estado,
+                            onFavorita = viewModel::alternarRecetaFavorita,
+                            onCocinar = { sug -> viewModel.cocinarReceta(sug.usa.map { it.id }, sug.receta.nombre) },
                             onAnadirFaltan = { sug ->
                                 viewModel.anadirFaltantesACompra(sug.faltan.map { it.texto }, sug.receta.nombre)
                             },

@@ -15,6 +15,9 @@ interface AjustesRepository {
     /** Productos que siempre deben haber en casa (nombres tal como los escribió el usuario). */
     fun observarBasicos(): StateFlow<List<String>>
 
+    /** Nombres de las recetas favoritas. */
+    fun observarRecetasFavoritas(): StateFlow<List<String>>
+
     suspend fun refrescar()
 
     /** Guarda el presupuesto; null lo quita. */
@@ -25,4 +28,7 @@ interface AjustesRepository {
 
     /** Guarda la lista de básicos de casa. */
     suspend fun guardarBasicos(nombres: List<String>)
+
+    /** Guarda las recetas favoritas. */
+    suspend fun guardarRecetasFavoritas(nombres: List<String>)
 }

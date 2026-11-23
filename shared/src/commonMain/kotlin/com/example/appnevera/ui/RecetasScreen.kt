@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.domain.recetas.CATALOGO_RECETAS
 import com.example.appnevera.domain.recetas.RecetaSugerida
+import com.example.appnevera.domain.recetas.recetasFavoritas
 import com.example.appnevera.domain.recetas.sugerirRecetas
 import com.example.appnevera.presentation.InventarioUiState
 
@@ -37,13 +40,36 @@ import com.example.appnevera.presentation.InventarioUiState
 fun RecetasScreen(
     estado: InventarioUiState,
     onAnadirFaltan: (RecetaSugerida) -> Unit,
+    onFavorita: (String) -> Unit,
+    onCocinar: (RecetaSugerida) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
     val sugeridas = remember(estado.alimentos, estado.hoy) {
         sugerirRecetas(CATALOGO_RECETAS, estado.alimentos, estado.hoy)
     }
+    val favoritas = remember(estado.alimentos, estado.hoy, estado.recetasFavoritas) {
+        recetasFavoritas(CATALOGO_RECETAS, estado.recetasFavoritas, estado.alimentos, estado.hoy)
+    }
+    // Las favoritas ya salen arriba: no se repiten en la lista de sugerencias
+    val sugeridasSinFavoritas = sugeridas.filter { it.receta.nombre !in estado.recetasFavoritas }
     var abierta by remember { mutableStateOf<String?>(null) }
+    var cocinando by remember { mutableStateOf<RecetaSugerida?>(null) }
+
+    cocinando?.let { sug ->
+        AlertDialog(
+            onDismissRequest = { cocinando = null },
+            title = { Text("¿Has cocinado ${sug.receta.nombre}?") },
+            text = {
+                Text(
+                    "Se gasta una unidad de: ${sug.usa.joinToString(", ") { it.nombre }}. " +
+                        "Si solo quedaba una, se retira de la nevera. Se apunta como consumido.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { onCocinar(sug); cocinando = null }) { Text("Sí, descontar") } },
+            dismissButton = { TextButton(onClick = { cocinando = null }) { Text("Cancelar") } },
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -60,7 +86,27 @@ fun RecetasScreen(
                 )
             }
         }
-        if (sugeridas.isEmpty()) {
+        if (favoritas.isNotEmpty()) {
+            item {
+                Text("Mis favoritas", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            items(favoritas, key = { "fav-${it.receta.nombre}" }) { sug ->
+                TarjetaReceta(
+                    sug = sug,
+                    hoy = estado.hoy,
+                    abierta = abierta == "fav-${sug.receta.nombre}",
+                    favorita = true,
+                    onAlternar = { abierta = if (abierta == "fav-${sug.receta.nombre}") null else "fav-${sug.receta.nombre}" },
+                    onAnadirFaltan = { onAnadirFaltan(sug) },
+                    onFavorita = { onFavorita(sug.receta.nombre) },
+                    onCocinar = { cocinando = sug },
+                )
+            }
+            item {
+                Text("Con lo que caduca", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (sugeridasSinFavoritas.isEmpty() && favoritas.isEmpty()) {
             item {
                 if (estado.alimentos.isEmpty() && estado.cargando) {
                     Text("Cargando…", color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
@@ -76,13 +122,16 @@ fun RecetasScreen(
                 }
             }
         }
-        items(sugeridas, key = { it.receta.nombre }) { sug ->
+        items(sugeridasSinFavoritas, key = { it.receta.nombre }) { sug ->
             TarjetaReceta(
                 sug = sug,
                 hoy = estado.hoy,
                 abierta = abierta == sug.receta.nombre,
+                favorita = false,
                 onAlternar = { abierta = if (abierta == sug.receta.nombre) null else sug.receta.nombre },
                 onAnadirFaltan = { onAnadirFaltan(sug) },
+                onFavorita = { onFavorita(sug.receta.nombre) },
+                onCocinar = { cocinando = sug },
             )
         }
     }
@@ -93,8 +142,11 @@ private fun TarjetaReceta(
     sug: RecetaSugerida,
     hoy: kotlinx.datetime.LocalDate,
     abierta: Boolean,
+    favorita: Boolean,
     onAlternar: () -> Unit,
     onAnadirFaltan: () -> Unit,
+    onFavorita: () -> Unit,
+    onCocinar: () -> Unit,
 ) {
     val c = Nevera.colores
     Column(Modifier.fillMaxWidth().tarjeta().clickable(onClick = onAlternar).padding(16.dp)) {
@@ -105,6 +157,15 @@ private fun TarjetaReceta(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (favorita) "★" else "☆",
+                color = if (favorita) c.warn else c.muted,
+                fontSize = 20.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onFavorita)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
             Text(
                 "${sug.receta.minutos} min",
@@ -131,6 +192,20 @@ private fun TarjetaReceta(
             color = if (sug.faltan.isEmpty()) c.ok else c.muted,
             fontSize = 13.sp,
         )
+        if (sug.faltan.isEmpty() && sug.usa.isNotEmpty()) {
+            Text(
+                text = "La he cocinado",
+                color = c.brandInk,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clip(CircleShape)
+                    .background(c.brand)
+                    .clickable(onClick = onCocinar)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
         if (sug.faltan.isNotEmpty()) {
             Text(
                 text = "Añadir lo que falta a la compra",

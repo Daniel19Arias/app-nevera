@@ -65,4 +65,21 @@ class RecetasTest {
         assertEquals(CATALOGO_RECETAS.size, CATALOGO_RECETAS.map { it.nombre }.toSet().size)
         assertTrue(CATALOGO_RECETAS.all { it.pasos.isNotEmpty() && it.ingredientes.any { i -> !i.basico } })
     }
+
+    @Test
+    fun laFavoritaSaleAunqueNoTengasNadaYDiceQueTeFalta() {
+        val tortilla = r("Tortilla", ing("HUEVO"), ing("PATATA"))
+        val f = com.example.appnevera.domain.recetas.recetasFavoritas(listOf(tortilla, r("Otra", ing("ARROZ"))), listOf("Tortilla"), emptyList(), hoy)
+        assertEquals(listOf("Tortilla"), f.map { it.receta.nombre })
+        assertEquals(2, f.single().faltan.size)
+        assertTrue(f.single().usa.isEmpty())
+    }
+
+    @Test
+    fun lasFavoritasVanPrimeroLasQueMenosFalta() {
+        val a = r("A", ing("HUEVO"), ing("PATATA"))
+        val b = r("B", ing("HUEVO"))
+        val f = com.example.appnevera.domain.recetas.recetasFavoritas(listOf(a, b), listOf("A", "B"), listOf(a("Huevos", 5)), hoy)
+        assertEquals(listOf("B", "A"), f.map { it.receta.nombre })
+    }
 }
