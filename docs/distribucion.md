@@ -1,7 +1,8 @@
 # Distribuir el APK a todos los móviles
 
-El workflow `.github/workflows/apk.yml` compila un APK firmado en cada fusión a `main`
-y lo publica como Release (`Frescor.apk`). Sin los secretos se salta sin fallar.
+El workflow `.github/workflows/apk.yml` compila un APK firmado desde `main` y lo publica como Release
+(`Frescor.apk`). **Se lanza a mano**, no al fusionar: GitHub → Actions → APK → Run workflow (rama `main`).
+Sin los secretos se salta sin fallar.
 
 ## 1. Crear la clave de firma (una sola vez)
 
@@ -45,4 +46,4 @@ Sirve para dar la app a otras personas sin acceso al repo: cada versión nueva l
 3. Secreto del repo `FIREBASE_SERVICE_ACCOUNT_JSON` = el **contenido completo** de ese JSON (texto, no base64).
    Bórralo de tu ordenador después de guardarlo.
 
-Sin ese secreto el paso se salta; con él, cada fusión a `main` sube el APK a Firebase además de a la Release.
+Sin ese secreto el paso se salta; con él, cada vez que se lanza el workflow sube el APK a Firebase además de a la Release.

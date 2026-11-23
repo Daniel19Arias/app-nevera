@@ -1,12 +1,12 @@
 name: APK
 
-# Compila un APK firmado en cada fusión a main y lo publica como Release.
+# Compila un APK firmado desde main (lanzado a mano) y lo publica como Release.
 # Cada móvil lo descarga e instala encima de la versión anterior, sin cable ni ordenador.
 # Sin los secretos configurados (docs/distribucion.md) se salta sin fallar.
 
 on:
-  push:
-    branches: [main]
+  # Solo manual: fusionar a main no genera versión. Se lanza al final de una tanda de cambios
+  # (Actions → APK → Run workflow) y sale una única versión con todo.
   workflow_dispatch:
 
 permissions:
