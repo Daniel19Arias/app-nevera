@@ -1,5 +1,6 @@
 package com.example.appnevera.ui
 
+import kotlinx.datetime.LocalDate
 import com.example.appnevera.domain.export.exportarDatosJson
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -94,6 +95,8 @@ fun App(
     alIniciarSesion: (suspend (tokenSesion: suspend () -> String?) -> Unit)? = null,
     /** Se ejecuta justo antes de cerrar sesión, con el token de acceso aún válido (para dar de baja el dispositivo). */
     alCerrarSesion: (suspend (tokenSesion: String?) -> Unit)? = null,
+    /** Se ejecuta cada vez que cambian los alimentos (p. ej. para actualizar el widget de la pantalla de inicio). */
+    alCambiarAlimentos: ((alimentos: List<Alimento>, hoy: LocalDate) -> Unit)? = null,
     preferencias: AlmacenPreferencias? = null,
 ) {
     val prefs = remember(preferencias) { Preferencias(preferencias ?: AlmacenPreferenciasEnMemoria()) }
@@ -137,7 +140,7 @@ fun App(
                     ajustes = AjustesRepositorySupabase(cliente),
                 )
             }
-            NeveraApp(viewModel, prefs, email = usuario.email, onCerrarSesion = {
+            NeveraApp(viewModel, prefs, email = usuario.email, alCambiarAlimentos = alCambiarAlimentos, onCerrarSesion = {
                 scope.launch {
                     runCatching { alCerrarSesion?.invoke(auth.tokenActual()) }
                     auth.cerrarSesion()
@@ -153,9 +156,13 @@ private fun NeveraApp(
     prefs: Preferencias,
     email: String?,
     onCerrarSesion: (() -> Unit)?,
+    alCambiarAlimentos: ((List<Alimento>, LocalDate) -> Unit)? = null,
 ) {
     val c = Nevera.colores
     val estado by viewModel.uiState.collectAsState()
+    if (alCambiarAlimentos != null) {
+        LaunchedEffect(estado.alimentos, estado.hoy) { alCambiarAlimentos(estado.alimentos, estado.hoy) }
+    }
     val compartir = rememberCompartirTexto()
     var pantalla by remember { mutableStateOf(Pantalla.INICIO) }
     // Alimento del inventario cuya fecha de caducidad se está volviendo a leer con la cámara
