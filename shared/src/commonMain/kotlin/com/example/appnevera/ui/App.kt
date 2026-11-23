@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,7 @@ import com.example.appnevera.presentation.compraDemo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Pantalla { INICIO, INVENTARIO, RECETAS, INFORME, ESCANER }
+private enum class Pantalla { INICIO, INVENTARIO, RECETAS, INFORME, AJUSTES, ESCANER }
 
 /**
  * Punto de entrada de la UI compartida. Lo llaman MainActivity (Android) y el ViewController (iOS).
@@ -84,8 +85,15 @@ fun App(
     config: SupabaseConfig? = null,
     almacenSesion: AlmacenSesion? = null,
     alIniciarSesion: (suspend (tokenSesion: suspend () -> String?) -> Unit)? = null,
+    preferencias: AlmacenPreferencias? = null,
 ) {
-    NeveraTheme {
+    val prefs = remember(preferencias) { Preferencias(preferencias ?: AlmacenPreferenciasEnMemoria()) }
+    val oscuro = when (prefs.modoTema) {
+        ModoTema.SISTEMA -> isSystemInDarkTheme()
+        ModoTema.CLARO -> false
+        ModoTema.OSCURO -> true
+    }
+    NeveraTheme(oscuro = oscuro) {
         if (config == null) {
             val viewModel = viewModel {
                 InventarioViewModel(
@@ -95,7 +103,7 @@ fun App(
                     mensajeInicial = "Modo demostración: configura Supabase para guardar tus datos",
                 )
             }
-            NeveraApp(viewModel, onCerrarSesion = null)
+            NeveraApp(viewModel, prefs, email = null, onCerrarSesion = null)
             return@NeveraTheme
         }
 
@@ -120,19 +128,38 @@ fun App(
                     ajustes = AjustesRepositorySupabase(cliente),
                 )
             }
-            NeveraApp(viewModel, onCerrarSesion = { scope.launch { auth.cerrarSesion() } })
+            NeveraApp(viewModel, prefs, email = usuario.email, onCerrarSesion = { scope.launch { auth.cerrarSesion() } })
         }
     }
 }
 
 @Composable
-private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Unit)?) {
+private fun NeveraApp(
+    viewModel: InventarioViewModel,
+    prefs: Preferencias,
+    email: String?,
+    onCerrarSesion: (() -> Unit)?,
+) {
     val c = Nevera.colores
     val estado by viewModel.uiState.collectAsState()
     var pantalla by remember { mutableStateOf(Pantalla.INICIO) }
     // Alimento del inventario cuya fecha de caducidad se está volviendo a leer con la cámara
     var alimentoFecha by remember { mutableStateOf<Alimento?>(null) }
     var modoSuper by remember { mutableStateOf(false) }
+
+    // Atrás cierra lo que esté encima (modo súper, lectura de fecha, escáner) y luego vuelve al Inicio
+    ManejarAtras(activo = modoSuper || alimentoFecha != null || pantalla != Pantalla.INICIO) {
+        when {
+            modoSuper -> modoSuper = false
+            alimentoFecha != null -> alimentoFecha = null
+            pantalla == Pantalla.ESCANER -> {
+                viewModel.descartarBorrador()
+                viewModel.descartarTicket()
+                pantalla = Pantalla.INICIO
+            }
+            else -> pantalla = Pantalla.INICIO
+        }
+    }
 
     Surface(color = c.bg, contentColor = c.ink, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -155,6 +182,12 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onConfirmarFecha = { alimento -> viewModel.confirmarFecha(alimento.id) },
                             onEditar = { alimento, datos -> viewModel.editarAlimento(alimento.id, datos) },
                             onAnadirSobras = viewModel::anadirSobras,
+                        )
+                        Pantalla.AJUSTES -> AjustesScreen(
+                            preferencias = prefs,
+                            presupuesto = estado.presupuesto,
+                            onGuardarPresupuesto = viewModel::guardarPresupuesto,
+                            email = email,
                             onCerrarSesion = onCerrarSesion,
                         )
                         Pantalla.RECETAS -> RecetasScreen(
@@ -179,6 +212,8 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onQuitarCompra = viewModel::quitarDeCompra,
                             onVaciarComprados = viewModel::vaciarComprados,
                             onModoSuper = { modoSuper = true },
+                            nombreHogar = prefs.nombreHogar,
+                            onAjustes = { pantalla = Pantalla.AJUSTES },
                             onAnadirSugerencia = viewModel::anadirSugerencia,
                             onAnadirManual = viewModel::anadirACompra,
                         )

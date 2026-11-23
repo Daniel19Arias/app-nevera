@@ -64,7 +64,6 @@ fun InventarioScreen(
     onEditar: (Alimento, DatosAlimento) -> Unit,
     onAnadirSobras: (nombre: String, dias: Int) -> Unit,
     modifier: Modifier = Modifier,
-    onCerrarSesion: (() -> Unit)? = null,
 ) {
     val c = Nevera.colores
     var filtro by remember { mutableStateOf<Categoria?>(null) }
@@ -139,15 +138,6 @@ fun InventarioScreen(
                             .clickable { apuntandoSobras = true }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
-                    if (onCerrarSesion != null) {
-                        Text(
-                            text = "Cerrar sesión",
-                            color = c.muted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(CircleShape).clickable(onClick = onCerrarSesion).padding(8.dp),
-                        )
-                    }
                 }
                 Text(
                     text = "${estado.alimentos.size} productos · ordenados por caducidad",

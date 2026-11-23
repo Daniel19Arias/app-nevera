@@ -61,6 +61,8 @@ fun DashboardScreen(
     onVaciarComprados: () -> Unit,
     onAnadirSugerencia: (String) -> Unit,
     onModoSuper: () -> Unit,
+    nombreHogar: String,
+    onAjustes: () -> Unit,
     onAnadirManual: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -77,13 +79,31 @@ fun DashboardScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = paddingInferiorLista()),
     ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text(fechaLarga(estado.hoy), color = c.muted, fontSize = 13.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(fechaLarga(estado.hoy), color = c.muted, fontSize = 13.sp)
+                Text(
+                    text = saludo(nombreHogar),
+                    color = c.ink,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
             Text(
-                text = "Hola familia de Gipsys",
-                color = c.ink,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
+                text = "Ajustes",
+                color = c.brand,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(c.soft)
+                    .clickable(onClick = onAjustes)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
 
