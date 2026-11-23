@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** Fila de la tabla `gastos`. El `user_id` lo pone Supabase con la sesión (por eso no se envía). */
@@ -34,6 +35,7 @@ internal data class LineaCompraDto(
     val nombre: String,
     val unidades: Int,
     val importe: Double,
+    @SerialName("gasto_id") val gastoId: String? = null,
 )
 
 /** Gastos guardados en la tabla `gastos` de Supabase (solo ve los del usuario con sesión, por RLS). */
@@ -52,11 +54,11 @@ class GastoRepositorySupabase(
         }.body()
         items.value = filas.map { Gasto(it.id, it.fecha, it.total) }
         val lineas: List<LineaCompraDto> = client.get("compras_lineas") {
-            parameter("select", "fecha,nombre,unidades,importe")
+            parameter("select", "fecha,nombre,unidades,importe,gasto_id")
             parameter("order", "fecha.desc")
             parameter("limit", "2000")
         }.body()
-        historial.value = lineas.map { LineaCompra(it.fecha, it.nombre, it.unidades, it.importe) }
+        historial.value = lineas.map { LineaCompra(it.fecha, it.nombre, it.unidades, it.importe, it.gastoId) }
     }
 
     private val historial = MutableStateFlow<List<LineaCompra>>(emptyList())
@@ -77,7 +79,7 @@ class GastoRepositorySupabase(
         client.post("compras_lineas") {
             header("Prefer", "return=minimal")
             contentType(ContentType.Application.Json)
-            setBody(lineas.map { LineaCompraDto(it.fecha, it.nombre, it.unidades, it.importe) })
+            setBody(lineas.map { LineaCompraDto(it.fecha, it.nombre, it.unidades, it.importe, it.gastoId) })
         }
         historial.update { it + lineas }
     }
@@ -86,6 +88,8 @@ class GastoRepositorySupabase(
         client.delete("gastos") {
             parameter("id", "eq.$id")
         }
+        // La base de datos borra en cascada las líneas de ese gasto; aquí se refleja igual
+        historial.update { lineas -> lineas.filterNot { it.gastoId == id } }
         items.update { lista -> lista.filterNot { it.id == id } }
     }
 }
