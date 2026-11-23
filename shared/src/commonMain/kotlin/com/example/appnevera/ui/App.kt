@@ -152,6 +152,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onLeerFecha = { alimentoFecha = it },
                             onMover = { alimento, ubicacion -> viewModel.moverA(alimento.id, ubicacion) },
                             onAbrir = { alimento -> viewModel.marcarAbierto(alimento.id) },
+                            onConfirmarFecha = { alimento -> viewModel.confirmarFecha(alimento.id) },
                             onEditar = { alimento, datos -> viewModel.editarAlimento(alimento.id, datos) },
                             onAnadirSobras = viewModel::anadirSobras,
                             onCerrarSesion = onCerrarSesion,
@@ -212,8 +213,8 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                     },
                     onCodigoDetectado = viewModel::escanearCodigo,
                     onAltaManual = viewModel::borradorManual,
-                    onAnadirBorrador = { cantidad, dias, ubicacion, seguirEscaneando ->
-                        viewModel.confirmarBorrador(cantidad, dias, ubicacion)
+                    onAnadirBorrador = { cantidad, dias, ubicacion, seguirEscaneando, fechaLeida ->
+                        viewModel.confirmarBorrador(cantidad, dias, ubicacion, fechaLeida)
                         // Con "Seguir escaneando" el escáner se queda abierto para el siguiente producto
                         if (!seguirEscaneando) pantalla = Pantalla.INVENTARIO
                     },

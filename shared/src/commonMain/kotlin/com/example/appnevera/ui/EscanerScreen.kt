@@ -117,7 +117,7 @@ fun EscanerScreen(
     onCerrar: () -> Unit,
     onCodigoDetectado: (String) -> Unit,
     onAltaManual: (DatosAlimento, codigo: String) -> Unit,
-    onAnadirBorrador: (cantidad: Int, dias: Int, ubicacion: Ubicacion, seguirEscaneando: Boolean) -> Unit,
+    onAnadirBorrador: (cantidad: Int, dias: Int, ubicacion: Ubicacion, seguirEscaneando: Boolean, fechaLeida: Boolean) -> Unit,
     onTicketLeyendo: () -> Unit,
     onTicketLeido: (List<String>?) -> Unit,
     onDescartarTicket: () -> Unit,
@@ -413,7 +413,7 @@ fun EscanerScreen(
                         hoy = hoy,
                         onRepetir = { intento++ },
                         onAnadir = { cantidad, dias, ubicacion ->
-                            onAnadirBorrador(cantidad, dias, ubicacion, seguirEscaneando)
+                            onAnadirBorrador(cantidad, dias, ubicacion, seguirEscaneando, fechaLeida != null)
                             if (seguirEscaneando) {
                                 ultimoAnadido = codigoLeido
                                 anadidosSesion++
@@ -967,7 +967,7 @@ private fun HojaTicket(
                                     val base = l.alimento.copy(ubicacion = sitio)
                                     val fechaLeida = fechas[i]
                                     when {
-                                        fechaLeida != null -> base.copy(fechaCaducidad = fechaLeida)
+                                        fechaLeida != null -> base.copy(fechaCaducidad = fechaLeida, fechaLeida = true)
                                         // Congelador o despensa alargan la caducidad estimada (nunca la acortan)
                                         sitio.diasMinimos > 0 ->
                                             base.copy(fechaCaducidad = maxOf(base.fechaCaducidad, hoy.plus(DatePeriod(days = sitio.diasMinimos))))

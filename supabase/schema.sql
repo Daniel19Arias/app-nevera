@@ -45,6 +45,10 @@ alter table public.lista_compra add column if not exists user_id uuid default au
 create index if not exists alimentos_user_id_idx    on public.alimentos (user_id);
 create index if not exists lista_compra_user_id_idx on public.lista_compra (user_id);
 
+-- true cuando la caducidad se leyó del envase (o el usuario confirmó que es correcta);
+-- false = fecha estimada por categoría. Sirve para la lista "Sin fecha leída".
+alter table public.alimentos add column if not exists fecha_leida boolean not null default false;
+
 alter table public.alimentos    enable row level security;
 alter table public.lista_compra enable row level security;
 

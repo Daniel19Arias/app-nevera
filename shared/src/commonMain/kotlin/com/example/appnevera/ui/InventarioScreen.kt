@@ -60,6 +60,7 @@ fun InventarioScreen(
     onLeerFecha: (Alimento) -> Unit,
     onMover: (Alimento, Ubicacion) -> Unit,
     onAbrir: (Alimento) -> Unit,
+    onConfirmarFecha: (Alimento) -> Unit,
     onEditar: (Alimento, DatosAlimento) -> Unit,
     onAnadirSobras: (nombre: String, dias: Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -71,6 +72,7 @@ fun InventarioScreen(
     var abierto by remember { mutableStateOf<String?>(null) }
     var consulta by remember { mutableStateOf("") }
     var apuntandoSobras by remember { mutableStateOf(false) }
+    var soloSinFecha by remember { mutableStateOf(false) }
     var editando by remember { mutableStateOf<Alimento?>(null) }
 
     editando?.let { alimento ->
@@ -95,9 +97,10 @@ fun InventarioScreen(
         )
     }
 
-    val grupos = remember(estado.alimentos, sitio, consulta) {
+    val grupos = remember(estado.alimentos, sitio, consulta, soloSinFecha) {
         estado.alimentos
             .filter { sitio == null || it.ubicacion == sitio }
+            .filter { !soloSinFecha || !it.fechaLeida }
             .filter { coincideBusqueda(it.nombre, consulta) }
             .groupBy { it.categoria }
             .map { (categoria, lista) -> categoria to lista.sortedBy { it.fechaCaducidad } }
@@ -181,6 +184,10 @@ fun InventarioScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Chip("Todo", seleccionado = sitio == null) { sitio = null }
+                val sinFecha = estado.alimentos.count { !it.fechaLeida }
+                if (sinFecha > 0 || soloSinFecha) {
+                    Chip("Sin fecha leída ($sinFecha)", seleccionado = soloSinFecha) { soloSinFecha = !soloSinFecha }
+                }
                 Ubicacion.entries.forEach { u ->
                     val n = estado.alimentos.count { it.ubicacion == u }
                     Chip("${u.etiqueta} ($n)", seleccionado = sitio == u) { sitio = u }
@@ -276,6 +283,10 @@ fun InventarioScreen(
                                 abierto = null
                                 onAbrir(alimento)
                             },
+                            onConfirmarFecha = {
+                                abierto = null
+                                onConfirmarFecha(alimento)
+                            },
                             onEditar = {
                                 abierto = null
                                 editando = alimento
@@ -315,6 +326,7 @@ private fun FilaAlimento(
     onLeerFecha: () -> Unit,
     onMover: (Ubicacion) -> Unit,
     onAbrir: () -> Unit,
+    onConfirmarFecha: () -> Unit,
     onEditar: () -> Unit,
 ) {
     val c = Nevera.colores
@@ -392,6 +404,16 @@ private fun FilaAlimento(
                 Text("Guardado en", color = c.muted, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
                 SelectorUbicacion(alimento.ubicacion, onMover)
+            }
+            if (!alimento.fechaLeida) {
+                BotonAccion(
+                    texto = "La fecha estimada es correcta",
+                    colorTexto = c.ink,
+                    fondo = c.surface,
+                    borde = c.line,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onConfirmarFecha,
+                )
             }
             BotonAccion(
                 texto = "Editar nombre, unidades o categoría",
