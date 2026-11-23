@@ -5,6 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -362,7 +366,14 @@ private fun ItemNavegacion(
     val c = Nevera.colores
     val color = if (activo) c.brand else c.muted
     Column(
-        modifier = modifier.clickable(onClick = onClick).padding(vertical = 4.dp),
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                contentDescription = texto
+                role = androidx.compose.ui.semantics.Role.Tab
+                selected = activo
+            }
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -396,7 +407,7 @@ private fun BotonEscanear(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .shadow(10.dp, CircleShape, ambientColor = c.brand, spotColor = c.brand)
             .clip(CircleShape)
             .background(c.brand)
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Escanear alimento")
             .padding(start = 20.dp, end = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

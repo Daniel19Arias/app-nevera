@@ -3,6 +3,7 @@ package com.example.appnevera.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -423,6 +424,7 @@ private fun ListaCompra(
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
+    val vibrar = rememberVibrar()
     Column(modifier.fillMaxWidth().tarjeta()) {
         if (compra.isEmpty()) {
             Text(
@@ -437,7 +439,11 @@ private fun ListaCompra(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onAlternar(item.id) }
+                    .toggleable(
+                        value = item.marcado,
+                        role = androidx.compose.ui.semantics.Role.Checkbox,
+                        onValueChange = { vibrar(); onAlternar(item.id) },
+                    )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
