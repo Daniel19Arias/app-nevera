@@ -55,20 +55,32 @@ fun sugerirRecetas(
     alimentos: List<Alimento>,
     hoy: LocalDate,
 ): List<RecetaSugerida> =
-    recetas.mapNotNull { receta ->
-        val propios = receta.ingredientes.filterNot { it.basico }
-        val usa = mutableListOf<Alimento>()
-        val faltan = mutableListOf<Ingrediente>()
-        for (ing in propios) {
-            val encontrado = alimentos
-                .filter { a -> ing.claves.any { nombreContiene(a.nombre, it) } }
-                .minByOrNull { it.fechaCaducidad }
-            if (encontrado == null) { if (!ing.opcional) faltan += ing } else if (encontrado !in usa) usa += encontrado
-        }
-        if (usa.isEmpty()) return@mapNotNull null
-        val urgentes = usa.count { it.diasRestantes(hoy) <= DIAS_URGENTE }
-        if (urgentes == 0 && faltan.isNotEmpty()) return@mapNotNull null
-        RecetaSugerida(receta, usa.sortedBy { it.fechaCaducidad }, urgentes, faltan)
-    }
+    recetas.map { evaluarReceta(it, alimentos, hoy) }
+        .filter { it.usa.isNotEmpty() && !(it.urgentes == 0 && it.faltan.isNotEmpty()) }
         .sortedWith(compareByDescending<RecetaSugerida> { it.urgentes }.thenBy { it.faltan.size }.thenBy { it.receta.minutos })
         .take(MAX_RECETAS)
+
+/** Qué alimentos de la nevera usa una receta y qué ingredientes (no básicos ni opcionales) te faltan. */
+fun evaluarReceta(receta: Receta, alimentos: List<Alimento>, hoy: LocalDate): RecetaSugerida {
+    val usa = mutableListOf<Alimento>()
+    val faltan = mutableListOf<Ingrediente>()
+    for (ing in receta.ingredientes.filterNot { it.basico }) {
+        val encontrado = alimentos
+            .filter { a -> ing.claves.any { nombreContiene(a.nombre, it) } }
+            .minByOrNull { it.fechaCaducidad }
+        if (encontrado == null) { if (!ing.opcional) faltan += ing } else if (encontrado !in usa) usa += encontrado
+    }
+    val urgentes = usa.count { it.diasRestantes(hoy) <= DIAS_URGENTE }
+    return RecetaSugerida(receta, usa.sortedBy { it.fechaCaducidad }, urgentes, faltan)
+}
+
+/** Las recetas favoritas (por nombre), con lo que tienes y lo que te falta; las que más cerca están, primero. */
+fun recetasFavoritas(
+    recetas: List<Receta>,
+    nombres: List<String>,
+    alimentos: List<Alimento>,
+    hoy: LocalDate,
+): List<RecetaSugerida> =
+    recetas.filter { it.nombre in nombres }
+        .map { evaluarReceta(it, alimentos, hoy) }
+        .sortedWith(compareBy<RecetaSugerida> { it.faltan.size }.thenBy { it.receta.minutos })

@@ -25,6 +25,8 @@ data class InventarioUiState(
     val presupuesto: Double? = null,
     /** Productos que siempre deben haber en casa. */
     val basicos: List<String> = emptyList(),
+    /** Nombres de las recetas marcadas como favoritas. */
+    val recetasFavoritas: List<String> = emptyList(),
     val borrador: Borrador = Borrador.Ninguno,
     val ticket: EstadoTicket = EstadoTicket.Ninguno,
     val cargando: Boolean = false,

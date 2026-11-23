@@ -356,6 +356,8 @@ alter table public.alimentos
 alter table public.ajustes add column if not exists ubicaciones jsonb not null default '{}'::jsonb;
 -- Productos que siempre deben haber en casa (nombres): los que faltan se sugieren en la compra
 alter table public.ajustes add column if not exists basicos jsonb not null default '[]'::jsonb;
+-- Nombres de las recetas favoritas
+alter table public.ajustes add column if not exists recetas_favoritas jsonb not null default '[]'::jsonb;
 
 -- Una sola vez, al crear la columna: lo que ya era de la categoría Congelados pasa al congelador.
 --   update public.alimentos set ubicacion = 'CONGELADOR' where categoria = 'CONGELADOS' and ubicacion = 'NEVERA';

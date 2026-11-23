@@ -23,6 +23,7 @@ internal data class AjustesLecturaDto(
     @SerialName("presupuesto_mensual") val presupuestoMensual: Double? = null,
     val ubicaciones: Map<String, Ubicacion> = emptyMap(),
     val basicos: List<String> = emptyList(),
+    @SerialName("recetas_favoritas") val recetasFavoritas: List<String> = emptyList(),
 )
 
 /** Solo el presupuesto: al guardar con "merge" las demás columnas no se tocan. */
@@ -30,6 +31,10 @@ internal data class AjustesLecturaDto(
 internal data class AjustesDto(
     @SerialName("presupuesto_mensual") val presupuestoMensual: Double? = null,
 )
+
+/** Solo las recetas favoritas. */
+@Serializable
+internal data class RecetasFavoritasDto(@SerialName("recetas_favoritas") val recetasFavoritas: List<String>)
 
 /** Solo los básicos de casa. */
 @Serializable
@@ -47,6 +52,7 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
     private val presupuesto = MutableStateFlow<Double?>(null)
     private val sitios = MutableStateFlow<Map<String, Ubicacion>>(emptyMap())
     private val casa = MutableStateFlow<List<String>>(emptyList())
+    private val favoritas = MutableStateFlow<List<String>>(emptyList())
 
     override fun observarPresupuesto(): Flow<Double?> = presupuesto
 
@@ -54,13 +60,16 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
 
     override fun observarBasicos(): StateFlow<List<String>> = casa
 
+    override fun observarRecetasFavoritas(): StateFlow<List<String>> = favoritas
+
     override suspend fun refrescar() {
         val filas: List<AjustesLecturaDto> = client.get("ajustes") {
-            parameter("select", "presupuesto_mensual,ubicaciones,basicos")
+            parameter("select", "presupuesto_mensual,ubicaciones,basicos,recetas_favoritas")
         }.body()
         presupuesto.value = filas.firstOrNull()?.presupuestoMensual
         sitios.value = filas.firstOrNull()?.ubicaciones ?: emptyMap()
         casa.value = filas.firstOrNull()?.basicos ?: emptyList()
+        favoritas.value = filas.firstOrNull()?.recetasFavoritas ?: emptyList()
     }
 
     override suspend fun guardarPresupuesto(euros: Double?) {
@@ -80,6 +89,12 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
         val limpios = nombres.map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_BASICOS)
         guardar(BasicosDto(limpios))
         casa.value = limpios
+    }
+
+    override suspend fun guardarRecetasFavoritas(nombres: List<String>) {
+        val limpias = nombres.distinct().take(MAX_BASICOS)
+        guardar(RecetasFavoritasDto(limpias))
+        favoritas.value = limpias
     }
 
     // Una fila por usuario: si ya existe se actualiza (user_id sale de la sesión)

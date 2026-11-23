@@ -85,7 +85,7 @@ class InventarioViewModel(
             borrador,
             ticket,
             combine(gastos.observar(), gastos.observarLineas(), ::Pair),
-            combine(retiradas.observar(), ajustes.observarBasicos(), ::Pair),
+            combine(retiradas.observar(), ajustes.observarBasicos(), ajustes.observarRecetasFavoritas(), ::Triple),
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
         ),
@@ -98,6 +98,7 @@ class InventarioViewModel(
             lineasCompra = extra.gastos.second,
             retiradas = extra.retiradas.first,
             basicos = extra.retiradas.second,
+            recetasFavoritas = extra.retiradas.third,
             presupuesto = extra.presupuesto,
             borrador = extra.borrador,
             ticket = extra.ticket,
@@ -576,6 +577,36 @@ class InventarioViewModel(
         }
     }
 
+    /** Marca o desmarca una receta como favorita. */
+    fun alternarRecetaFavorita(nombre: String) {
+        guardando {
+            val actuales = ajustes.observarRecetasFavoritas().value
+            ajustes.guardarRecetasFavoritas(if (nombre in actuales) actuales - nombre else actuales + nombre)
+        }
+    }
+
+    /**
+     * Anota que se ha cocinado una receta: gasta una unidad de cada alimento usado (si solo queda una,
+     * se retira) y lo apunta como consumido en el registro de desperdicio. No toca la lista de la compra.
+     */
+    fun cocinarReceta(idsAlimentos: List<String>, receta: String) {
+        guardando {
+            val gastados = mutableListOf<String>()
+            for (id in idsAlimentos.distinct()) {
+                val alimento = repositorio.obtenerPorId(id) ?: continue
+                val total = alimento.unidades()
+                if (total > 1) {
+                    repositorio.actualizar(alimento.copy(cantidad = textoUnidades(total - 1)))
+                } else {
+                    repositorio.eliminar(id)
+                }
+                registrarRetirada(alimento, 1, consumida = true)
+                gastados += alimento.nombre
+            }
+            mensaje.value = if (gastados.isEmpty()) "No quedaba nada de lo que usa $receta" else "Anotado: has cocinado $receta"
+        }
+    }
+
     /** Marca o desmarca un producto como "siempre en casa": cuando falte, se sugiere en la compra. */
     fun alternarBasico(nombre: String) {
         val limpio = limpiarNombre(nombre)
@@ -771,6 +802,6 @@ private data class EstadoExtra(
     val borrador: Borrador,
     val ticket: EstadoTicket,
     val gastos: Pair<List<Gasto>, List<LineaCompra>>,
-    val retiradas: Pair<List<Retirada>, List<String>>,
+    val retiradas: Triple<List<Retirada>, List<String>, List<String>>,
     val presupuesto: Double?,
 )

@@ -128,4 +128,34 @@ class InventarioViewModelTerminarCompraTest {
         assertEquals("Básico de casa", e.compra.single().nota)
         assertTrue(e.sugerencias.isEmpty())
     }
+
+    @Test
+    fun alternarRecetaFavoritaLaMarcaYLaDesmarca() = runTest {
+        val vm = vm(emptyList())
+
+        vm.alternarRecetaFavorita("Tortilla de patatas")
+        assertEquals(listOf("Tortilla de patatas"), vm.uiState.first { it.recetasFavoritas.isNotEmpty() }.recetasFavoritas)
+
+        vm.alternarRecetaFavorita("Tortilla de patatas")
+        assertTrue(vm.uiState.first { it.recetasFavoritas.isEmpty() }.recetasFavoritas.isEmpty())
+    }
+
+    @Test
+    fun cocinarGastaUnaUnidadDeCadaAlimentoYAnotaElConsumo() = runTest {
+        val repositorio = InventarioRepositoryEnMemoria(
+            listOf(
+                Alimento("h", "Huevos", "", cantidad = "6 uds", fechaCaducidad = LocalDate.parse("2026-12-01"), fechaRegistro = hoy),
+                Alimento("p", "Patatas", "", cantidad = "1 ud", fechaCaducidad = LocalDate.parse("2026-12-01"), fechaRegistro = hoy),
+            ),
+        )
+        val vm = InventarioViewModel(repositorio = repositorio, remoto = RemotoVacio, hoy = { hoy }).also { it.uiState.value }
+
+        vm.cocinarReceta(listOf("h", "p", "h"), "Tortilla")
+
+        val e = vm.uiState.first { it.retiradas.size == 2 }
+        assertEquals(listOf("Huevos"), e.alimentos.map { it.nombre })
+        assertEquals("5 uds", e.alimentos.single().cantidad)
+        assertTrue(e.retiradas.all { it.consumida && it.unidades == 1 })
+        assertTrue(e.compra.isEmpty())
+    }
 }
