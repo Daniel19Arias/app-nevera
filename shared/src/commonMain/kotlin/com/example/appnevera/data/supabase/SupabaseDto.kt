@@ -21,6 +21,7 @@ internal data class AlimentoDto(
     val cantidad: String = "1 ud",
     @SerialName("sin_gluten") val sinGluten: Boolean = false,
     val ubicacion: Ubicacion = Ubicacion.NEVERA,
+    @SerialName("fecha_leida") val fechaLeida: Boolean = false,
 )
 
 internal fun AlimentoDto.aDominio() = Alimento(
@@ -34,6 +35,7 @@ internal fun AlimentoDto.aDominio() = Alimento(
     cantidad = cantidad,
     sinGluten = sinGluten,
     ubicacion = ubicacion,
+    fechaLeida = fechaLeida,
 )
 
 internal fun Alimento.aDto() = AlimentoDto(
@@ -47,6 +49,7 @@ internal fun Alimento.aDto() = AlimentoDto(
     cantidad = cantidad,
     sinGluten = sinGluten,
     ubicacion = ubicacion,
+    fechaLeida = fechaLeida,
 )
 
 /** Fila de la tabla `lista_compra`. */

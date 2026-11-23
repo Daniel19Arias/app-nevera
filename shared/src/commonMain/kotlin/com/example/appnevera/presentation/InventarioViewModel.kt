@@ -165,12 +165,18 @@ class InventarioViewModel(
     }
 
     /** Añade el borrador a la nevera con la cantidad y los días de caducidad elegidos. */
-    fun confirmarBorrador(cantidad: Int, diasHastaCaducidad: Int, ubicacion: Ubicacion = Ubicacion.NEVERA) {
+    fun confirmarBorrador(
+        cantidad: Int,
+        diasHastaCaducidad: Int,
+        ubicacion: Ubicacion = Ubicacion.NEVERA,
+        fechaLeida: Boolean = false,
+    ) {
         val listo = borrador.value as? Borrador.Listo ?: return
         val alimento = listo.alimento.copy(
             cantidad = if (cantidad == 1) "1 ud" else "$cantidad uds",
             fechaCaducidad = hoy().plus(DatePeriod(days = diasHastaCaducidad)),
             ubicacion = ubicacion,
+            fechaLeida = fechaLeida,
         )
         borrador.value = Borrador.Ninguno
         guardando {
@@ -266,7 +272,7 @@ class InventarioViewModel(
     fun actualizarFecha(id: String, fecha: LocalDate) {
         guardando {
             val alimento = repositorio.obtenerPorId(id) ?: return@guardando
-            repositorio.actualizar(alimento.copy(fechaCaducidad = fecha))
+            repositorio.actualizar(alimento.copy(fechaCaducidad = fecha, fechaLeida = true))
             mensaje.value = "Fecha de caducidad actualizada"
         }
     }
@@ -315,6 +321,16 @@ class InventarioViewModel(
             repositorio.actualizar(alimento.copy(fechaCaducidad = tope))
             val dias = diasTrasAbrir(alimento.categoria)
             mensaje.value = "Abierto: caduca en $dias ${if (dias == 1) "día" else "días"}"
+        }
+    }
+
+    /** El usuario confirma que la fecha estimada es correcta: deja de aparecer en "Sin fecha leída". */
+    fun confirmarFecha(id: String) {
+        guardando {
+            val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            if (alimento.fechaLeida) return@guardando
+            repositorio.actualizar(alimento.copy(fechaLeida = true))
+            mensaje.value = "Fecha confirmada"
         }
     }
 
