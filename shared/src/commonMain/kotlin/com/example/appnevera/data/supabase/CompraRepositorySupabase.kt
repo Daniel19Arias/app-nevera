@@ -55,6 +55,17 @@ class CompraRepositorySupabase(
         items.update { lista -> lista.map { if (it.id == id) it.copy(marcado = nuevoValor) else it } }
     }
 
+    override suspend fun actualizarCantidad(id: String, cantidad: Int) {
+        if (items.value.none { it.id == id }) return
+        client.patch("lista_compra") {
+            parameter("id", "eq.$id")
+            header("Prefer", "return=minimal")
+            contentType(ContentType.Application.Json)
+            setBody(CantidadDto(cantidad))
+        }
+        items.update { lista -> lista.map { if (it.id == id) it.copy(cantidad = cantidad) else it } }
+    }
+
     override suspend fun eliminar(id: String) {
         client.delete("lista_compra") {
             parameter("id", "eq.$id")

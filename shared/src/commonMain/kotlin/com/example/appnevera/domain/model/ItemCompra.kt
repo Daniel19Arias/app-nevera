@@ -9,6 +9,8 @@ data class ItemCompra(
     val nombre: String,
     val nota: String,
     val marcado: Boolean = false,
+    /** Unidades que hay que comprar. */
+    val cantidad: Int = 1,
 )
 
 /** Identificador único para nuevos alimentos y elementos de compra. */

@@ -40,6 +40,8 @@ create table if not exists public.lista_compra (
 -- va dentro de la app) ya no tiene acceso a estas tablas.
 -- user_id se rellena solo con el usuario de la sesión (auth.uid()) al insertar.
 alter table public.alimentos    add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
+-- Cuántas unidades hay que comprar de cada artículo
+alter table public.lista_compra add column if not exists cantidad integer not null default 1 check (cantidad between 1 and 99);
 alter table public.lista_compra add column if not exists user_id uuid default auth.uid() references auth.users (id) on delete cascade;
 
 create index if not exists alimentos_user_id_idx    on public.alimentos (user_id);

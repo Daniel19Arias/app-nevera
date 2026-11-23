@@ -24,6 +24,10 @@ class CompraRepositoryEnMemoria(
         items.update { lista -> lista.map { if (it.id == id) it.copy(marcado = !it.marcado) else it } }
     }
 
+    override suspend fun actualizarCantidad(id: String, cantidad: Int) {
+        items.update { lista -> lista.map { if (it.id == id) it.copy(cantidad = cantidad) else it } }
+    }
+
     override suspend fun eliminar(id: String) {
         items.update { lista -> lista.filterNot { it.id == id } }
     }

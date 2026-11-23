@@ -59,12 +59,17 @@ internal data class ItemCompraDto(
     val nombre: String,
     val nota: String = "",
     val marcado: Boolean = false,
+    val cantidad: Int = 1,
 )
 
-internal fun ItemCompraDto.aDominio() = ItemCompra(id = id, nombre = nombre, nota = nota, marcado = marcado)
+internal fun ItemCompraDto.aDominio() = ItemCompra(id = id, nombre = nombre, nota = nota, marcado = marcado, cantidad = cantidad)
 
-internal fun ItemCompra.aDto() = ItemCompraDto(id = id, nombre = nombre, nota = nota, marcado = marcado)
+internal fun ItemCompra.aDto() = ItemCompraDto(id = id, nombre = nombre, nota = nota, marcado = marcado, cantidad = cantidad)
 
 /** Solo el campo que cambia al marcar/desmarcar un elemento de la compra. */
 @Serializable
 internal data class MarcadoDto(val marcado: Boolean)
+
+/** Solo la cantidad de un artículo de la compra. */
+@Serializable
+internal data class CantidadDto(val cantidad: Int)

@@ -16,5 +16,8 @@ interface CompraRepository {
     /** Marca o desmarca un elemento. No hace nada si el id no existe. */
     suspend fun alternarMarcado(id: String)
 
+    /** Cambia cuántas unidades hay que comprar de un artículo. No hace nada si el id no existe. */
+    suspend fun actualizarCantidad(id: String, cantidad: Int)
+
     suspend fun eliminar(id: String)
 }

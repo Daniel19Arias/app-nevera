@@ -543,7 +543,7 @@ class InventarioViewModel(
             if (marcados.isEmpty()) return@guardando
             val nuevos = marcados
                 .filter { it.id in aNevera }
-                .map { conUbicacionAprendida(alimentoDeCompra(it.nombre, hoy())) }
+                .map { conUbicacionAprendida(alimentoDeCompra(it.nombre, hoy(), it.cantidad)) }
             val guardados = mutableListOf<Alimento>()
             try {
                 nuevos.forEach { repositorio.anadir(it); guardados += it }
@@ -582,6 +582,11 @@ class InventarioViewModel(
                 compras.anadir(ItemCompra(id = nuevoId(), nombre = nombre, nota = "Lo consumes a menudo"))
             }
         }
+    }
+
+    /** Cambia cuántas unidades hay que comprar de un artículo de la lista (1 a 99). */
+    fun cambiarCantidadCompra(id: String, cantidad: Int) {
+        guardando { compras.actualizarCantidad(id, cantidad.coerceIn(1, 99)) }
     }
 
     fun alternarCompra(id: String) {
