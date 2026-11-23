@@ -48,6 +48,8 @@ fun ModoSuperScreen(
     onCerrar: () -> Unit,
 ) {
     val c = Nevera.colores
+    // En la tienda no debe apagarse la pantalla
+    MantenerPantallaEncendida()
     val pendientes = compra.filter { !it.marcado }
     val cogidos = compra.filter { it.marcado }
     val secciones = remember(pendientes) { seccionesDeCompra(pendientes) }
