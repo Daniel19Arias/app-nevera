@@ -12,6 +12,9 @@ interface AjustesRepository {
     /** Dónde suele guardar el usuario cada producto (clave = nombre normalizado, ver `claveUbicacion`). */
     fun observarUbicaciones(): StateFlow<Map<String, Ubicacion>>
 
+    /** Productos que siempre deben haber en casa (nombres tal como los escribió el usuario). */
+    fun observarBasicos(): StateFlow<List<String>>
+
     suspend fun refrescar()
 
     /** Guarda el presupuesto; null lo quita. */
@@ -19,4 +22,7 @@ interface AjustesRepository {
 
     /** Recuerda que [clave] se guarda en [ubicacion] (para sugerirlo la próxima vez). */
     suspend fun recordarUbicacion(clave: String, ubicacion: Ubicacion)
+
+    /** Guarda la lista de básicos de casa. */
+    suspend fun guardarBasicos(nombres: List<String>)
 }

@@ -185,6 +185,7 @@ private fun NeveraApp(
                             onAbrir = { alimento -> viewModel.marcarAbierto(alimento.id) },
                             onConfirmarFecha = { alimento -> viewModel.confirmarFecha(alimento.id) },
                             onEditar = { alimento, datos -> viewModel.editarAlimento(alimento.id, datos) },
+                            onBasico = { alimento -> viewModel.alternarBasico(alimento.nombre) },
                             onAnadirSobras = viewModel::anadirSobras,
                             onEscanear = { pantalla = Pantalla.ESCANER },
                         )

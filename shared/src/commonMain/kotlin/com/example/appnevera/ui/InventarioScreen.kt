@@ -48,6 +48,7 @@ import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.DatosAlimento
 import com.example.appnevera.domain.model.DIAS_SOBRAS_POR_DEFECTO
 import com.example.appnevera.domain.model.Ubicacion
+import com.example.appnevera.domain.model.claveUbicacion
 import com.example.appnevera.domain.model.coincideBusqueda
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.domain.model.unidades
@@ -62,6 +63,7 @@ fun InventarioScreen(
     onAbrir: (Alimento) -> Unit,
     onConfirmarFecha: (Alimento) -> Unit,
     onEditar: (Alimento, DatosAlimento) -> Unit,
+    onBasico: (Alimento) -> Unit,
     onAnadirSobras: (nombre: String, dias: Int) -> Unit,
     onEscanear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -291,6 +293,8 @@ fun InventarioScreen(
                                 abierto = null
                                 editando = alimento
                             },
+                            esBasico = estado.basicos.any { claveUbicacion(it) == claveUbicacion(alimento.nombre) },
+                            onBasico = { onBasico(alimento) },
                         )
                     }
                 }
@@ -328,6 +332,8 @@ private fun FilaAlimento(
     onAbrir: () -> Unit,
     onConfirmarFecha: () -> Unit,
     onEditar: () -> Unit,
+    esBasico: Boolean,
+    onBasico: () -> Unit,
 ) {
     val c = Nevera.colores
     val dias = alimento.diasRestantes(estado.hoy)
@@ -416,6 +422,14 @@ private fun FilaAlimento(
                     onClick = onConfirmarFecha,
                 )
             }
+            BotonAccion(
+                texto = if (esBasico) "★ Siempre en casa (quitar)" else "☆ Marcar como siempre en casa",
+                colorTexto = c.ink,
+                fondo = c.surface,
+                borde = c.line,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onBasico,
+            )
             BotonAccion(
                 texto = "Editar nombre, unidades o categoría",
                 colorTexto = c.ink,

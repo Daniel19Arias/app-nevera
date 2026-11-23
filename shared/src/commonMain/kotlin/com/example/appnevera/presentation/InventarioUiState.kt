@@ -23,6 +23,8 @@ data class InventarioUiState(
     val retiradas: List<Retirada> = emptyList(),
     /** Presupuesto mensual de compra en euros, o null si no hay. */
     val presupuesto: Double? = null,
+    /** Productos que siempre deben haber en casa. */
+    val basicos: List<String> = emptyList(),
     val borrador: Borrador = Borrador.Ninguno,
     val ticket: EstadoTicket = EstadoTicket.Ninguno,
     val cargando: Boolean = false,
@@ -42,5 +44,5 @@ data class InventarioUiState(
 
     /** Productos que consumes a menudo y no tienes, para añadirlos a la compra de un toque. */
     val sugerencias: List<Sugerencia>
-        get() = sugerenciasDeCompra(retiradas, alimentos, compra, hoy)
+        get() = sugerenciasDeCompra(retiradas, alimentos, compra, hoy, basicos)
 }

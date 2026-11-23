@@ -85,7 +85,7 @@ class InventarioViewModel(
             borrador,
             ticket,
             combine(gastos.observar(), gastos.observarLineas(), ::Pair),
-            retiradas.observar(),
+            combine(retiradas.observar(), ajustes.observarBasicos(), ::Pair),
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
         ),
@@ -96,7 +96,8 @@ class InventarioViewModel(
             compra = itemsCompra,
             gastos = extra.gastos.first,
             lineasCompra = extra.gastos.second,
-            retiradas = extra.retiradas,
+            retiradas = extra.retiradas.first,
+            basicos = extra.retiradas.second,
             presupuesto = extra.presupuesto,
             borrador = extra.borrador,
             ticket = extra.ticket,
@@ -575,11 +576,31 @@ class InventarioViewModel(
         }
     }
 
+    /** Marca o desmarca un producto como "siempre en casa": cuando falte, se sugiere en la compra. */
+    fun alternarBasico(nombre: String) {
+        val limpio = limpiarNombre(nombre)
+        if (limpio.isEmpty()) return
+        guardando {
+            val actuales = ajustes.observarBasicos().value
+            val clave = claveUbicacion(limpio)
+            val nuevos = if (actuales.any { claveUbicacion(it) == clave }) {
+                actuales.filterNot { claveUbicacion(it) == clave }
+            } else {
+                actuales + limpio
+            }
+            ajustes.guardarBasicos(nuevos)
+            mensaje.value = if (nuevos.size > actuales.size) "$limpio será un básico de casa" else "$limpio ya no es un básico"
+        }
+    }
+
     /** Añade a la lista de la compra un producto sugerido por frecuencia. */
     fun anadirSugerencia(nombre: String) {
         guardando {
             if (compras.observar().first().none { claveUbicacion(it.nombre) == claveUbicacion(nombre) }) {
-                compras.anadir(ItemCompra(id = nuevoId(), nombre = nombre, nota = "Lo consumes a menudo"))
+                val esBasico = ajustes.observarBasicos().value.any { claveUbicacion(it) == claveUbicacion(nombre) }
+                compras.anadir(
+                    ItemCompra(id = nuevoId(), nombre = nombre, nota = if (esBasico) "Básico de casa" else "Lo consumes a menudo"),
+                )
             }
         }
     }
@@ -750,6 +771,6 @@ private data class EstadoExtra(
     val borrador: Borrador,
     val ticket: EstadoTicket,
     val gastos: Pair<List<Gasto>, List<LineaCompra>>,
-    val retiradas: List<Retirada>,
+    val retiradas: Pair<List<Retirada>, List<String>>,
     val presupuesto: Double?,
 )
