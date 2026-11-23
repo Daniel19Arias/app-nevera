@@ -214,6 +214,9 @@ private fun NeveraApp(
                             propias = viewModel.recetasPropias.collectAsState().value,
                             onGuardarPropia = viewModel::guardarRecetaPropia,
                             onEliminarPropia = viewModel::eliminarRecetaPropia,
+                            plan = viewModel.plan.collectAsState().value,
+                            onPlanificar = viewModel::planificar,
+                            onAnadirPlan = viewModel::anadirFaltantesDelPlan,
                             onCocinar = { sug -> viewModel.cocinarReceta(sug.usa.map { it.id }, sug.receta.nombre) },
                             onAnadirFaltan = { sug ->
                                 viewModel.anadirFaltantesACompra(sug.faltan.map { it.texto }, sug.receta.nombre)

@@ -1,5 +1,7 @@
 package com.example.appnevera.presentation
 
+import com.example.appnevera.domain.recetas.aReceta
+import com.example.appnevera.domain.recetas.faltantesDelPlan
 import com.example.appnevera.domain.recetas.CATALOGO_RECETAS
 import com.example.appnevera.domain.recetas.MAX_RECETAS_PROPIAS
 import com.example.appnevera.domain.recetas.RecetaPropia
@@ -463,6 +465,26 @@ class InventarioViewModel(
             ajustes.guardarPresupuesto(valor)
             mensaje.value = if (valor == null) "Presupuesto quitado" else "Presupuesto guardado"
         }
+    }
+
+    /** Plan de comidas de la semana (día 1–7 → receta). */
+    val plan: StateFlow<Map<Int, String>> get() = ajustes.observarPlan()
+
+    /** Pone [receta] en el [dia] del plan; null deja el día libre. */
+    fun planificar(dia: Int, receta: String?) {
+        if (dia !in 1..7) return
+        guardando {
+            val actual = ajustes.observarPlan().value
+            ajustes.guardarPlan(if (receta == null) actual - dia else actual + (dia to receta))
+        }
+    }
+
+    /** Añade a la compra lo que falta para todas las recetas del plan. */
+    fun anadirFaltantesDelPlan() {
+        val recetas = CATALOGO_RECETAS + ajustes.observarRecetasPropias().value.map { it.aReceta() }
+        val estado = uiState.value
+        val faltan = faltantesDelPlan(ajustes.observarPlan().value, recetas, estado.alimentos, estado.hoy)
+        if (faltan.isEmpty()) mensaje.value = "No te falta nada para el plan" else anadirFaltantesACompra(faltan, "el plan semanal")
     }
 
     /** Recetas escritas por el usuario. */

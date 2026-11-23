@@ -23,6 +23,9 @@ interface AjustesRepository {
     /** Recetas escritas por el usuario. */
     fun observarRecetasPropias(): StateFlow<List<RecetaPropia>>
 
+    /** Plan de comidas de la semana: día (1 = lunes … 7 = domingo) → nombre de receta. */
+    fun observarPlan(): StateFlow<Map<Int, String>>
+
     /** Hora y días de los avisos de caducidad. */
     fun observarAvisos(): StateFlow<ConfigAvisos>
 
@@ -39,6 +42,9 @@ interface AjustesRepository {
 
     /** Guarda las recetas propias. */
     suspend fun guardarRecetasPropias(recetas: List<RecetaPropia>)
+
+    /** Guarda el plan semanal. */
+    suspend fun guardarPlan(plan: Map<Int, String>)
 
     /** Guarda cuándo avisar. */
     suspend fun guardarAvisos(config: ConfigAvisos)
