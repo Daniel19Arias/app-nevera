@@ -377,7 +377,7 @@ private fun Flecha(texto: String, habilitada: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DialogoPresupuesto(actual: Double?, onGuardar: (Double?) -> Unit, onCancelar: () -> Unit) {
+internal fun DialogoPresupuesto(actual: Double?, onGuardar: (Double?) -> Unit, onCancelar: () -> Unit) {
     var texto by remember { mutableStateOf(actual?.let { formatearEuros(it).removeSuffix(" €") } ?: "") }
     val valor = ParserTicket.importeDeTexto(texto)?.takeIf { it > 0.0 }
     AlertDialog(

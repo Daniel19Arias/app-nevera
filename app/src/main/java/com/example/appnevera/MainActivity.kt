@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
             App(
                 config,
                 AlmacenSesionAndroid(applicationContext),
+                preferencias = AlmacenPreferenciasAndroid(applicationContext),
                 alIniciarSesion = { tokenSesion ->
                     val acceso = tokenSesion() ?: return@App
                     withContext(Dispatchers.IO) { registrarTokenPendiente(applicationContext, acceso) }
