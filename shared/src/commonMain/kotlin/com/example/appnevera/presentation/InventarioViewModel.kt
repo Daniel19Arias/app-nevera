@@ -70,6 +70,8 @@ class InventarioViewModel(
     private var anadiendoTicket = false
     // Lo último que se consumió o tiró, mientras se pueda deshacer
     private val deshacerPendiente = MutableStateFlow<Deshacer?>(null)
+    // Lo último que falló, para ofrecer "Reintentar" en el aviso de error
+    private val reintento = MutableStateFlow<(() -> Unit)?>(null)
     private var escaneoJob: Job? = null
 
     /** Estado de la pantalla. El repositorio garantiza el orden por caducidad más próxima. */
@@ -84,8 +86,8 @@ class InventarioViewModel(
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
         ),
-        combine(cargando, mensaje.flow, deshacerPendiente, ::Triple),
-    ) { alimentos, itemsCompra, extra, (estaCargando, aviso, paraDeshacer) ->
+        combine(cargando, mensaje.flow, deshacerPendiente, reintento) { c, a, d, r -> EstadoAvisos(c, a, d, r != null) },
+    ) { alimentos, itemsCompra, extra, (estaCargando, aviso, paraDeshacer, hayReintento) ->
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
@@ -99,6 +101,7 @@ class InventarioViewModel(
             mensaje = aviso?.texto,
             mensajeEsError = aviso?.error == true,
             deshacerDisponible = paraDeshacer != null,
+            reintentarDisponible = hayReintento,
             hoy = hoy(),
         )
     }.stateIn(
@@ -124,6 +127,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                reintento.value = { cargarDatos() }
                 mensaje.error("No se pudieron cargar tus datos. Revisa tu conexión")
             } finally {
                 cargando.value = false
@@ -503,8 +507,16 @@ class InventarioViewModel(
     }
 
     /** La UI llama a esto una vez mostrado el mensaje, para no repetirlo. */
+    /** Repite lo último que falló (guardar un cambio o cargar los datos). */
+    fun reintentar() {
+        val repetir = reintento.value ?: return
+        reintento.value = null
+        repetir()
+    }
+
     fun mensajeMostrado() {
         mensaje.value = null
+        reintento.value = null
         // Pasado el aviso ya no se ofrece deshacer
         deshacerPendiente.value = null
     }
@@ -516,11 +528,13 @@ class InventarioViewModel(
                 // Cualquier otra escritura invalida el "deshacer": solo se deshace lo último
                 escritura.withLock {
                     if (limpiarDeshacer) deshacerPendiente.value = null
+                    reintento.value = null
                     operacion()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                reintento.value = { guardando(limpiarDeshacer, operacion) }
                 mensaje.error("No se pudo guardar el cambio. Revisa tu conexión")
             }
         }
@@ -613,6 +627,8 @@ class InventarioViewModel(
     }
 
     private data class Aviso(val texto: String, val error: Boolean)
+
+    private data class EstadoAvisos(val cargando: Boolean, val aviso: Aviso?, val deshacer: Deshacer?, val reintento: Boolean)
 
     /** Foto de lo último que se consumió o tiró, para poder volver atrás. */
     private class Deshacer(
