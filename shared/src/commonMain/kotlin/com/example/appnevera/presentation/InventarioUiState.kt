@@ -32,6 +32,8 @@ data class InventarioUiState(
     val mensajeEsError: Boolean = false,
     /** Se acaba de consumir o tirar algo y todavía se puede deshacer. */
     val deshacerDisponible: Boolean = false,
+    /** El último fallo se puede repetir con un botón "Reintentar". */
+    val reintentarDisponible: Boolean = false,
     val hoy: LocalDate,
 ) {
     /** Alimentos caducados o que caducan en los próximos [UMBRAL_PROXIMO_DIAS] días. */

@@ -8,4 +8,6 @@ data class LineaCompra(
     val nombre: String,
     val unidades: Int,
     val importe: Double,
+    /** Gasto (ticket) del que viene la línea; null si se guardó sin total. */
+    val gastoId: String? = null,
 )

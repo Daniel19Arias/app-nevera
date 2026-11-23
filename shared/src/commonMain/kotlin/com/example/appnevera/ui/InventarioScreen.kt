@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.DatosAlimento
 import com.example.appnevera.domain.model.DIAS_SOBRAS_POR_DEFECTO
 import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.model.coincideBusqueda
@@ -60,6 +61,7 @@ fun InventarioScreen(
     onMover: (Alimento, Ubicacion) -> Unit,
     onAbrir: (Alimento) -> Unit,
     onConfirmarFecha: (Alimento) -> Unit,
+    onEditar: (Alimento, DatosAlimento) -> Unit,
     onAnadirSobras: (nombre: String, dias: Int) -> Unit,
     modifier: Modifier = Modifier,
     onCerrarSesion: (() -> Unit)? = null,
@@ -71,7 +73,20 @@ fun InventarioScreen(
     var consulta by remember { mutableStateOf("") }
     var apuntandoSobras by remember { mutableStateOf(false) }
     var soloSinFecha by remember { mutableStateOf(false) }
+    var editando by remember { mutableStateOf<Alimento?>(null) }
 
+    editando?.let { alimento ->
+        DialogoAlimento(
+            titulo = "Editar producto",
+            textoGuardar = "Guardar",
+            inicial = DatosAlimento(alimento.nombre, alimento.unidades(), alimento.categoria),
+            onGuardar = { datos ->
+                onEditar(alimento, datos)
+                editando = null
+            },
+            onCancelar = { editando = null },
+        )
+    }
     if (apuntandoSobras) {
         DialogoSobras(
             onGuardar = { nombre, dias ->
@@ -96,7 +111,7 @@ fun InventarioScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = 160.dp),
+        contentPadding = PaddingValues(bottom = paddingInferiorLista()),
     ) {
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -272,6 +287,10 @@ fun InventarioScreen(
                                 abierto = null
                                 onConfirmarFecha(alimento)
                             },
+                            onEditar = {
+                                abierto = null
+                                editando = alimento
+                            },
                         )
                     }
                 }
@@ -281,7 +300,7 @@ fun InventarioScreen(
 }
 
 @Composable
-private fun Chip(texto: String, seleccionado: Boolean, onClick: () -> Unit) {
+internal fun Chip(texto: String, seleccionado: Boolean, onClick: () -> Unit) {
     val c = Nevera.colores
     Text(
         text = texto,
@@ -308,6 +327,7 @@ private fun FilaAlimento(
     onMover: (Ubicacion) -> Unit,
     onAbrir: () -> Unit,
     onConfirmarFecha: () -> Unit,
+    onEditar: () -> Unit,
 ) {
     val c = Nevera.colores
     val dias = alimento.diasRestantes(estado.hoy)
@@ -395,6 +415,14 @@ private fun FilaAlimento(
                     onClick = onConfirmarFecha,
                 )
             }
+            BotonAccion(
+                texto = "Editar nombre, unidades o categoría",
+                colorTexto = c.ink,
+                fondo = c.surface,
+                borde = c.line,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onEditar,
+            )
             BotonAccion(
                 texto = "Marcar como abierto (caduca antes)",
                 colorTexto = c.ink,

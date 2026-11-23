@@ -38,6 +38,7 @@ import com.example.appnevera.domain.gastos.EstadoPresupuesto
 import com.example.appnevera.domain.gastos.estadoPresupuesto
 import com.example.appnevera.domain.gastos.formatearEuros
 import com.example.appnevera.domain.gastos.gastoPorCategoria
+import com.example.appnevera.domain.gastos.importeTiradoDe
 import com.example.appnevera.domain.gastos.mesAnterior
 import com.example.appnevera.domain.gastos.mesSiguiente
 import com.example.appnevera.domain.gastos.resumenDe
@@ -77,6 +78,24 @@ fun InformeScreen(
     val esMesActual = anio == hoy.year && mes == mesHoy
     val desperdicio = retiradas.resumenRetiradasDe(anio, mes)
     var editandoPresupuesto by remember { mutableStateOf(false) }
+    var aQuitar by remember { mutableStateOf<Gasto?>(null) }
+
+    aQuitar?.let { gasto ->
+        AlertDialog(
+            onDismissRequest = { aQuitar = null },
+            title = { Text("¿Quitar esta compra?") },
+            text = {
+                Text(
+                    "Se quita la compra del ${gasto.fecha.toString().takeLast(2).toInt()} por ${formatearEuros(gasto.total)} " +
+                        "y sus productos dejan de contar en el informe. No se tocan los alimentos de la nevera.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onEliminar(gasto.id); aQuitar = null }) { Text("Quitar") }
+            },
+            dismissButton = { TextButton(onClick = { aQuitar = null }) { Text("Cancelar") } },
+        )
+    }
 
     if (editandoPresupuesto) {
         DialogoPresupuesto(
@@ -213,6 +232,22 @@ fun InformeScreen(
                             color = c.muted,
                             fontSize = 14.sp,
                         )
+                        val euros = retiradas.importeTiradoDe(anio, mes, lineasCompra)
+                        if (euros != null && euros.importe > 0.0) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Tirado: ~${formatearEuros(euros.importe)}",
+                                color = c.warn,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Estimado con los precios de tus tickets" +
+                                    if (euros.sinPrecio > 0) " · ${euros.sinPrecio} de ${euros.totalTiradas} sin precio" else "",
+                                color = c.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
                 }
 
@@ -308,7 +343,7 @@ fun InformeScreen(
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .clip(CircleShape)
-                                .clickable { onEliminar(gasto.id) }
+                                .clickable { aQuitar = gasto }
                                 .padding(vertical = 4.dp),
                         )
                     }

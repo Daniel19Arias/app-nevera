@@ -103,6 +103,13 @@ create table if not exists public.compras_lineas (
 );
 create index if not exists compras_lineas_fecha_idx on public.compras_lineas (fecha);
 
+-- Cada línea queda ligada al gasto (ticket) del que viene: al quitar el gasto se quitan sus líneas
+-- y dejan de contar en "más comprado", subidas de precio y gasto por categoría.
+-- Nullable: las líneas anteriores, o de un ticket guardado sin total, no tienen gasto.
+alter table public.compras_lineas
+    add column if not exists gasto_id uuid references public.gastos (id) on delete cascade;
+create index if not exists compras_lineas_gasto_idx on public.compras_lineas (gasto_id);
+
 alter table public.gastos         enable row level security;
 alter table public.compras_lineas enable row level security;
 

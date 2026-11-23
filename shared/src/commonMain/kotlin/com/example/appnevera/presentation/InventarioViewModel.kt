@@ -19,6 +19,8 @@ import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.DatosAlimento
+import com.example.appnevera.domain.model.limpiarNombre
 import com.example.appnevera.domain.model.DIAS_SOBRAS_POR_DEFECTO
 import com.example.appnevera.domain.model.MAX_DIAS_SOBRAS
 import com.example.appnevera.domain.model.diasTrasAbrir
@@ -70,6 +72,8 @@ class InventarioViewModel(
     private var anadiendoTicket = false
     // Lo último que se consumió o tiró, mientras se pueda deshacer
     private val deshacerPendiente = MutableStateFlow<Deshacer?>(null)
+    // Lo último que falló, para ofrecer "Reintentar" en el aviso de error
+    private val reintento = MutableStateFlow<(() -> Unit)?>(null)
     private var escaneoJob: Job? = null
 
     /** Estado de la pantalla. El repositorio garantiza el orden por caducidad más próxima. */
@@ -84,8 +88,8 @@ class InventarioViewModel(
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
         ),
-        combine(cargando, mensaje.flow, deshacerPendiente, ::Triple),
-    ) { alimentos, itemsCompra, extra, (estaCargando, aviso, paraDeshacer) ->
+        combine(cargando, mensaje.flow, deshacerPendiente, reintento) { c, a, d, r -> EstadoAvisos(c, a, d, r != null) },
+    ) { alimentos, itemsCompra, extra, (estaCargando, aviso, paraDeshacer, hayReintento) ->
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
@@ -99,6 +103,7 @@ class InventarioViewModel(
             mensaje = aviso?.texto,
             mensajeEsError = aviso?.error == true,
             deshacerDisponible = paraDeshacer != null,
+            reintentarDisponible = hayReintento,
             hoy = hoy(),
         )
     }.stateIn(
@@ -124,6 +129,7 @@ class InventarioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                reintento.value = { cargarDatos() }
                 mensaje.error("No se pudieron cargar tus datos. Revisa tu conexión")
             } finally {
                 cargando.value = false
@@ -237,7 +243,7 @@ class InventarioViewModel(
                 try {
                     gasto?.let { gastos.anadir(it) }
                     nuevos = incorporar(alimentos)
-                    gastos.anadirLineas(lineas)
+                    gastos.anadirLineas(lineas.map { it.copy(gastoId = gasto?.id) })
                     recordarCambiosDeUbicacion(alimentos)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -334,6 +340,28 @@ class InventarioViewModel(
         }
     }
 
+    /**
+     * Corrige el nombre, las unidades y la categoría de un alimento. Conserva su fecha, su ubicación y
+     * el resto de datos. Un nombre vacío no se admite; las unidades van de 1 a 99.
+     */
+    fun editarAlimento(id: String, datos: DatosAlimento) {
+        val nombre = limpiarNombre(datos.nombre)
+        if (nombre.isEmpty()) return
+        guardando {
+            val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            val unidades = datos.unidades.coerceIn(1, 99)
+            repositorio.actualizar(
+                alimento.copy(
+                    nombre = nombre,
+                    // "1 bandeja" o "500 g" no se pisan si el usuario no toca las unidades
+                    cantidad = if (unidades == alimento.unidades()) alimento.cantidad else textoUnidades(unidades),
+                    categoria = datos.categoria,
+                ),
+            )
+            mensaje.value = "$nombre actualizado"
+        }
+    }
+
     /** Apunta comida cocinada que sobra: va a la nevera y caduca en [dias] días (1..[MAX_DIAS_SOBRAS]). */
     fun anadirSobras(nombre: String, dias: Int = DIAS_SOBRAS_POR_DEFECTO) {
         val limpio = nombre.trim().replace(Regex("\\s+"), " ").take(50)
@@ -368,6 +396,28 @@ class InventarioViewModel(
             }
             mensaje.value = if (nuevos == 0) "Ya está todo en la lista" else "$nuevos añadidos a la compra"
         }
+    }
+
+    /**
+     * Prepara un producto escrito a mano (no está en Open Food Facts o no tiene código) como borrador:
+     * la ubicación se propone por el nombre y la caducidad por la categoría. Después sigue el flujo
+     * normal de confirmación (unidades, ubicación, fecha leída del envase).
+     */
+    fun borradorManual(datos: DatosAlimento, codigo: String = "") {
+        val nombre = limpiarNombre(datos.nombre)
+        if (nombre.isEmpty()) return
+        val h = hoy()
+        val base = Alimento(
+            id = nuevoId(),
+            nombre = nombre,
+            codigoBarras = codigo,
+            categoria = datos.categoria,
+            fechaCaducidad = h.plus(DatePeriod(days = datos.categoria.diasVidaUtil)),
+            fechaRegistro = h,
+            cantidad = textoUnidades(datos.unidades.coerceIn(1, 99)),
+            ubicacion = sugerirUbicacion(nombre, datos.categoria),
+        )
+        borrador.value = Borrador.Listo(conUbicacionAprendida(base))
     }
 
     /** Aplica la ubicación que el usuario eligió otras veces para este producto, si la hay. */
@@ -519,8 +569,16 @@ class InventarioViewModel(
     }
 
     /** La UI llama a esto una vez mostrado el mensaje, para no repetirlo. */
+    /** Repite lo último que falló (guardar un cambio o cargar los datos). */
+    fun reintentar() {
+        val repetir = reintento.value ?: return
+        reintento.value = null
+        repetir()
+    }
+
     fun mensajeMostrado() {
         mensaje.value = null
+        reintento.value = null
         // Pasado el aviso ya no se ofrece deshacer
         deshacerPendiente.value = null
     }
@@ -532,11 +590,13 @@ class InventarioViewModel(
                 // Cualquier otra escritura invalida el "deshacer": solo se deshace lo último
                 escritura.withLock {
                     if (limpiarDeshacer) deshacerPendiente.value = null
+                    reintento.value = null
                     operacion()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                reintento.value = { guardando(limpiarDeshacer, operacion) }
                 mensaje.error("No se pudo guardar el cambio. Revisa tu conexión")
             }
         }
@@ -629,6 +689,8 @@ class InventarioViewModel(
     }
 
     private data class Aviso(val texto: String, val error: Boolean)
+
+    private data class EstadoAvisos(val cargando: Boolean, val aviso: Aviso?, val deshacer: Deshacer?, val reintento: Boolean)
 
     /** Foto de lo último que se consumió o tiró, para poder volver atrás. */
     private class Deshacer(

@@ -175,3 +175,11 @@ private fun BotonRedondo(
         contenido()
     }
 }
+
+/**
+ * Espacio al final de una lista para que el botón "Escanear" y la barra de abajo no tapen el último
+ * elemento. Crece con el tamaño de letra del sistema, porque el botón también crece.
+ */
+@Composable
+internal fun paddingInferiorLista(): Dp =
+    160.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)

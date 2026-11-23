@@ -30,6 +30,7 @@ class GastoRepositoryEnMemoria(
     }
 
     override suspend fun eliminar(id: String) {
+        lineas.update { l -> l.filterNot { it.gastoId == id } }
         items.update { lista -> lista.filterNot { it.id == id } }
     }
 }

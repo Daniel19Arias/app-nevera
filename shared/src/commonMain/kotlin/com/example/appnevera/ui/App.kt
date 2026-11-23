@@ -153,6 +153,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onMover = { alimento, ubicacion -> viewModel.moverA(alimento.id, ubicacion) },
                             onAbrir = { alimento -> viewModel.marcarAbierto(alimento.id) },
                             onConfirmarFecha = { alimento -> viewModel.confirmarFecha(alimento.id) },
+                            onEditar = { alimento, datos -> viewModel.editarAlimento(alimento.id, datos) },
                             onAnadirSobras = viewModel::anadirSobras,
                             onCerrarSesion = onCerrarSesion,
                         )
@@ -211,6 +212,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                         pantalla = Pantalla.INICIO
                     },
                     onCodigoDetectado = viewModel::escanearCodigo,
+                    onAltaManual = viewModel::borradorManual,
                     onAnadirBorrador = { cantidad, dias, ubicacion, seguirEscaneando, fechaLeida ->
                         viewModel.confirmarBorrador(cantidad, dias, ubicacion, fechaLeida)
                         // Con "Seguir escaneando" el escáner se queda abierto para el siguiente producto
@@ -257,7 +259,11 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
             AvisoSuperior(
                 mensaje = estado.mensaje,
                 esError = estado.mensajeEsError,
-                accion = if (estado.deshacerDisponible) "Deshacer" to viewModel::deshacer else null,
+                accion = when {
+                    estado.deshacerDisponible -> "Deshacer" to viewModel::deshacer
+                    estado.mensajeEsError && estado.reintentarDisponible -> "Reintentar" to viewModel::reintentar
+                    else -> null
+                },
                 onOcultar = viewModel::mensajeMostrado,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
@@ -277,6 +283,12 @@ private fun BarraNavegacion(
     onInforme: () -> Unit,
 ) {
     val c = Nevera.colores
+    // Cuatro pestañas en una fila no admiten letra muy grande: se limita al 130 % para que no se corten
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides
+            androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.3f)),
+    ) {
     Column(Modifier.fillMaxWidth().background(c.surface)) {
         HorizontalDivider(color = c.line)
         Row(
@@ -298,6 +310,7 @@ private fun BarraNavegacion(
                 Text("€", color = color, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
+    }
     }
 }
 
@@ -325,7 +338,15 @@ private fun ItemNavegacion(
         ) {
             icono(color)
         }
-        Text(texto, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(
+            texto,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 
