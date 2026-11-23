@@ -104,4 +104,28 @@ class InventarioViewModelTerminarCompraTest {
 
         assertEquals("4 uds", vm.uiState.first { it.alimentos.isNotEmpty() }.alimentos.single().cantidad)
     }
+
+    @Test
+    fun alternarBasicoLoMarcaYLoDesmarca() = runTest {
+        val vm = vm(emptyList())
+
+        vm.alternarBasico("  Leche ")
+        assertEquals(listOf("Leche"), vm.uiState.first { it.basicos.isNotEmpty() }.basicos)
+
+        vm.alternarBasico("LECHE")
+        assertTrue(vm.uiState.first { it.basicos.isEmpty() }.basicos.isEmpty())
+    }
+
+    @Test
+    fun unBasicoQueFaltaSaleEnLasSugerenciasYAlAnadirloLlevaSuNota() = runTest {
+        val vm = vm(emptyList())
+        vm.alternarBasico("Huevos")
+        assertEquals(listOf("Huevos"), vm.uiState.first { it.sugerencias.isNotEmpty() }.sugerencias.map { it.nombre })
+
+        vm.anadirSugerencia("Huevos")
+
+        val e = vm.uiState.first { it.compra.isNotEmpty() }
+        assertEquals("Básico de casa", e.compra.single().nota)
+        assertTrue(e.sugerencias.isEmpty())
+    }
 }

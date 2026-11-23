@@ -22,6 +22,7 @@ import kotlinx.serialization.Serializable
 internal data class AjustesLecturaDto(
     @SerialName("presupuesto_mensual") val presupuestoMensual: Double? = null,
     val ubicaciones: Map<String, Ubicacion> = emptyMap(),
+    val basicos: List<String> = emptyList(),
 )
 
 /** Solo el presupuesto: al guardar con "merge" las demás columnas no se tocan. */
@@ -30,27 +31,36 @@ internal data class AjustesDto(
     @SerialName("presupuesto_mensual") val presupuestoMensual: Double? = null,
 )
 
+/** Solo los básicos de casa. */
+@Serializable
+internal data class BasicosDto(val basicos: List<String>)
+
 /** Solo las ubicaciones recordadas. */
 @Serializable
 internal data class UbicacionesDto(val ubicaciones: Map<String, Ubicacion>)
 
 private const val MAX_UBICACIONES = 500
+private const val MAX_BASICOS = 100
 
 class AjustesRepositorySupabase(private val client: HttpClient) : AjustesRepository {
 
     private val presupuesto = MutableStateFlow<Double?>(null)
     private val sitios = MutableStateFlow<Map<String, Ubicacion>>(emptyMap())
+    private val casa = MutableStateFlow<List<String>>(emptyList())
 
     override fun observarPresupuesto(): Flow<Double?> = presupuesto
 
     override fun observarUbicaciones(): StateFlow<Map<String, Ubicacion>> = sitios
 
+    override fun observarBasicos(): StateFlow<List<String>> = casa
+
     override suspend fun refrescar() {
         val filas: List<AjustesLecturaDto> = client.get("ajustes") {
-            parameter("select", "presupuesto_mensual,ubicaciones")
+            parameter("select", "presupuesto_mensual,ubicaciones,basicos")
         }.body()
         presupuesto.value = filas.firstOrNull()?.presupuestoMensual
         sitios.value = filas.firstOrNull()?.ubicaciones ?: emptyMap()
+        casa.value = filas.firstOrNull()?.basicos ?: emptyList()
     }
 
     override suspend fun guardarPresupuesto(euros: Double?) {
@@ -64,6 +74,12 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
             .associate { it.key to it.value }
         guardar(UbicacionesDto(nuevo))
         sitios.value = nuevo
+    }
+
+    override suspend fun guardarBasicos(nombres: List<String>) {
+        val limpios = nombres.map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_BASICOS)
+        guardar(BasicosDto(limpios))
+        casa.value = limpios
     }
 
     // Una fila por usuario: si ya existe se actualiza (user_id sale de la sesión)

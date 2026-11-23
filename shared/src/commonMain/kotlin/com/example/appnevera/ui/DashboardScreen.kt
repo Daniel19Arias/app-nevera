@@ -213,7 +213,11 @@ fun DashboardScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(sug.nombre, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Consumido ${sug.veces} veces", color = c.muted, fontSize = 12.sp)
+                            Text(
+                                if (sug.basico) "Básico de casa: no tienes" else "Consumido ${sug.veces} ${if (sug.veces == 1) "vez" else "veces"}",
+                                color = c.muted,
+                                fontSize = 12.sp,
+                            )
                         }
                         Text(
                             text = "+ Añadir",
