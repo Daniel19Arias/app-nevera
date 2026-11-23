@@ -149,9 +149,16 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onConsumir = viewModel::consumir,
                             onLeerFecha = { alimentoFecha = it },
                             onMover = { alimento, ubicacion -> viewModel.moverA(alimento.id, ubicacion) },
+                            onAbrir = { alimento -> viewModel.marcarAbierto(alimento.id) },
+                            onAnadirSobras = viewModel::anadirSobras,
                             onCerrarSesion = onCerrarSesion,
                         )
-                        Pantalla.RECETAS -> RecetasScreen(estado = estado)
+                        Pantalla.RECETAS -> RecetasScreen(
+                            estado = estado,
+                            onAnadirFaltan = { sug ->
+                                viewModel.anadirFaltantesACompra(sug.faltan.map { it.texto }, sug.receta.nombre)
+                            },
+                        )
                         Pantalla.INFORME -> InformeScreen(
                             gastos = estado.gastos,
                             hoy = estado.hoy,
