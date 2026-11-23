@@ -131,6 +131,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
     var pantalla by remember { mutableStateOf(Pantalla.INICIO) }
     // Alimento del inventario cuya fecha de caducidad se está volviendo a leer con la cámara
     var alimentoFecha by remember { mutableStateOf<Alimento?>(null) }
+    var modoSuper by remember { mutableStateOf(false) }
 
     Surface(color = c.bg, contentColor = c.ink, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -167,6 +168,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onAlternarCompra = viewModel::alternarCompra,
                             onQuitarCompra = viewModel::quitarDeCompra,
                             onVaciarComprados = viewModel::vaciarComprados,
+                            onModoSuper = { modoSuper = true },
                             onAnadirSugerencia = viewModel::anadirSugerencia,
                         )
                     }
@@ -214,6 +216,18 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                         viewModel.anadirSoloGasto(total)
                         pantalla = Pantalla.INFORME
                     },
+                )
+            }
+
+            if (modoSuper) {
+                ModoSuperScreen(
+                    compra = estado.compra,
+                    onAlternar = viewModel::alternarCompra,
+                    onTerminar = {
+                        viewModel.vaciarComprados()
+                        modoSuper = false
+                    },
+                    onCerrar = { modoSuper = false },
                 )
             }
 

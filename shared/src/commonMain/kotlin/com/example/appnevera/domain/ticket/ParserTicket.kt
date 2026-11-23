@@ -273,6 +273,10 @@ object ParserTicket {
 
     private class Clasificacion(val categoria: Categoria, val dias: Int?)
 
+    /** Categoría que se deduce del nombre de un producto, o null si no se reconoce ("papel de cocina"). */
+    fun categoriaDe(nombre: String): Categoria? =
+        clasificar(nombre.sinAcentos().uppercase().split(SEPARADORES).filter { it.isNotEmpty() })?.categoria
+
     private fun clasificar(palabras: List<String>): Clasificacion? {
         for (regla in REGLAS) {
             if (regla.claves.any { clave -> palabras.any { coincide(it, clave) } }) {

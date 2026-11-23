@@ -51,6 +51,7 @@ fun DashboardScreen(
     onQuitarCompra: (String) -> Unit,
     onVaciarComprados: () -> Unit,
     onAnadirSugerencia: (String) -> Unit,
+    onModoSuper: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
@@ -135,6 +136,14 @@ fun DashboardScreen(
                 )
             },
         )
+        if (estado.compra.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            BotonSecundario(
+                "Voy al súper (pantalla completa)",
+                onModoSuper,
+                Modifier.padding(horizontal = 20.dp).fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         ListaCompra(
             compra = estado.compra,
