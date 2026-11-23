@@ -27,10 +27,7 @@ class CompraRepositorySupabase(
     override fun observar(): Flow<List<ItemCompra>> = items
 
     override suspend fun refrescar() {
-        val filas: List<ItemCompraDto> = client.get("lista_compra") {
-            parameter("select", "*")
-            parameter("order", "created_at.asc")
-        }.body()
+        val filas: List<ItemCompraDto> = client.leerTodo("lista_compra", "*", "created_at.asc,id.asc")
         items.value = filas.map { it.aDominio() }
     }
 
