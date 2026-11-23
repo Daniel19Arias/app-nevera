@@ -7,14 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import com.example.appnevera.domain.model.Alimento
-import com.example.appnevera.domain.model.diasRestantes
-import kotlinx.datetime.LocalDate
 
 private const val PREFS = "widget_caducidad"
 private const val CLAVE_LINEAS = "lineas"
-private const val MAX_LINEAS = 4
-private const val DIAS_AVISO = 3
 
 /**
  * Widget de la pantalla de inicio con lo que caduca pronto. No consulta la red: la app guarda
@@ -42,27 +37,10 @@ private fun vistas(context: Context): RemoteViews {
     return v
 }
 
-/** Texto del widget: lo que caduca en [DIAS_AVISO] días o antes, o un mensaje tranquilizador. */
-internal fun textoWidget(alimentos: List<Alimento>, hoy: LocalDate): String {
-    val proximos = alimentos.filter { it.diasRestantes(hoy) <= DIAS_AVISO }.sortedBy { it.fechaCaducidad }
-    if (proximos.isEmpty()) return "Nada caduca en los próximos $DIAS_AVISO días 🎉"
-    val lineas = proximos.take(MAX_LINEAS).joinToString("\n") { a ->
-        val d = a.diasRestantes(hoy)
-        "• ${a.nombre}: " + when {
-            d < 0 -> "caducado"
-            d == 0 -> "hoy"
-            d == 1 -> "mañana"
-            else -> "en $d días"
-        }
-    }
-    val resto = proximos.size - MAX_LINEAS
-    return if (resto > 0) "$lineas\n+ $resto más" else lineas
-}
-
 /** Guarda el resumen y refresca los widgets colocados. */
-fun actualizarWidgetCaducidad(context: Context, alimentos: List<Alimento>, hoy: LocalDate) {
+fun actualizarWidgetCaducidad(context: Context, resumen: String) {
     val app = context.applicationContext
-    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CLAVE_LINEAS, textoWidget(alimentos, hoy)).apply()
+    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(CLAVE_LINEAS, resumen).apply()
     refrescarWidgets(app)
 }
 

@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
                     val acceso = tokenSesion() ?: return@App
                     withContext(Dispatchers.IO) { registrarTokenPendiente(applicationContext, acceso) }
                 },
-                alCambiarAlimentos = { alimentos, hoy -> actualizarWidgetCaducidad(applicationContext, alimentos, hoy) },
+                alCambiarResumen = { resumen -> actualizarWidgetCaducidad(applicationContext, resumen) },
                 alCerrarSesion = { acceso ->
                     borrarWidgetCaducidad(applicationContext)
                     if (acceso != null) withContext(Dispatchers.IO) { borrarTokenRegistrado(applicationContext, acceso) }
