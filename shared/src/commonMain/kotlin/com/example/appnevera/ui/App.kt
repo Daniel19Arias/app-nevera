@@ -152,6 +152,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                             onLeerFecha = { alimentoFecha = it },
                             onMover = { alimento, ubicacion -> viewModel.moverA(alimento.id, ubicacion) },
                             onAbrir = { alimento -> viewModel.marcarAbierto(alimento.id) },
+                            onEditar = { alimento, datos -> viewModel.editarAlimento(alimento.id, datos) },
                             onAnadirSobras = viewModel::anadirSobras,
                             onCerrarSesion = onCerrarSesion,
                         )

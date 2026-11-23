@@ -19,6 +19,8 @@ import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.DatosAlimento
+import com.example.appnevera.domain.model.limpiarNombre
 import com.example.appnevera.domain.model.DIAS_SOBRAS_POR_DEFECTO
 import com.example.appnevera.domain.model.MAX_DIAS_SOBRAS
 import com.example.appnevera.domain.model.diasTrasAbrir
@@ -315,6 +317,28 @@ class InventarioViewModel(
             repositorio.actualizar(alimento.copy(fechaCaducidad = tope))
             val dias = diasTrasAbrir(alimento.categoria)
             mensaje.value = "Abierto: caduca en $dias ${if (dias == 1) "día" else "días"}"
+        }
+    }
+
+    /**
+     * Corrige el nombre, las unidades y la categoría de un alimento. Conserva su fecha, su ubicación y
+     * el resto de datos. Un nombre vacío no se admite; las unidades van de 1 a 99.
+     */
+    fun editarAlimento(id: String, datos: DatosAlimento) {
+        val nombre = limpiarNombre(datos.nombre)
+        if (nombre.isEmpty()) return
+        guardando {
+            val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            val unidades = datos.unidades.coerceIn(1, 99)
+            repositorio.actualizar(
+                alimento.copy(
+                    nombre = nombre,
+                    // "1 bandeja" o "500 g" no se pisan si el usuario no toca las unidades
+                    cantidad = if (unidades == alimento.unidades()) alimento.cantidad else textoUnidades(unidades),
+                    categoria = datos.categoria,
+                ),
+            )
+            mensaje.value = "$nombre actualizado"
         }
     }
 
