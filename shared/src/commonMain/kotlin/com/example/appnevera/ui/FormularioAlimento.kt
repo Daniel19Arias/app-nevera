@@ -33,8 +33,11 @@ internal fun DialogoAlimento(
     inicial: DatosAlimento,
     onGuardar: (DatosAlimento) -> Unit,
     onCancelar: () -> Unit,
+    /** Propone categoría a partir del nombre que se va escribiendo (mientras el usuario no elija una). */
+    sugerirCategoria: ((String) -> Categoria?)? = null,
 ) {
     val c = Nevera.colores
+    var categoriaElegida by remember { mutableStateOf(false) }
     var nombre by remember { mutableStateOf(inicial.nombre) }
     var unidades by remember { mutableIntStateOf(inicial.unidades) }
     var categoria by remember { mutableStateOf(inicial.categoria) }
@@ -47,7 +50,10 @@ internal fun DialogoAlimento(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     value = nombre,
-                    onValueChange = { nombre = it.take(60) },
+                    onValueChange = {
+                        nombre = it.take(60)
+                        if (!categoriaElegida) sugerirCategoria?.invoke(nombre)?.let { sugerida -> categoria = sugerida }
+                    },
                     label = { Text("Nombre") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -66,7 +72,10 @@ internal fun DialogoAlimento(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Categoria.entries.forEach { cat ->
-                        Chip(cat.etiqueta, seleccionado = categoria == cat) { categoria = cat }
+                        Chip(cat.etiqueta, seleccionado = categoria == cat) {
+                            categoria = cat
+                            categoriaElegida = true
+                        }
                     }
                 }
             }

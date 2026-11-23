@@ -77,6 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.gastos.formatearEuros
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.DatosAlimento
 import com.example.appnevera.domain.model.unidades
 import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.Ubicacion
@@ -114,6 +116,7 @@ fun EscanerScreen(
     hoy: LocalDate,
     onCerrar: () -> Unit,
     onCodigoDetectado: (String) -> Unit,
+    onAltaManual: (DatosAlimento, codigo: String) -> Unit,
     onAnadirBorrador: (cantidad: Int, dias: Int, ubicacion: Ubicacion, seguirEscaneando: Boolean) -> Unit,
     onTicketLeyendo: () -> Unit,
     onTicketLeido: (List<String>?) -> Unit,
@@ -129,6 +132,8 @@ fun EscanerScreen(
     var codigoLeido by remember { mutableStateOf<String?>(null) }
     var linterna by remember { mutableStateOf(false) }
     var dialogoManual by remember { mutableStateOf(false) }
+    // Alta a mano: null = cerrado; si no, el código que se leyó ("" si no tiene)
+    var altaManual by remember { mutableStateOf<String?>(null) }
     // Escaneo seguido: tras añadir un producto el escáner sigue abierto para el siguiente
     var seguirEscaneando by remember { mutableStateOf(false) }
     var anadidosSesion by remember { mutableIntStateOf(0) }
@@ -415,6 +420,7 @@ fun EscanerScreen(
                                 intento++ // vuelve a buscar el siguiente código
                             }
                         },
+                        onAnadirAMano = { altaManual = codigoLeido.orEmpty() },
                         seguir = seguirEscaneando,
                         onSeguir = { seguirEscaneando = it },
                         anadidos = anadidosSesion,
@@ -458,6 +464,25 @@ fun EscanerScreen(
                 codigoLeido = codigo
                 fase = FaseEscaner.DETECTADO
             },
+            onSinCodigo = {
+                dialogoManual = false
+                codigoLeido = null
+                fase = FaseEscaner.DETECTADO
+                altaManual = ""
+            },
+        )
+    }
+    altaManual?.let { codigo ->
+        DialogoAlimento(
+            titulo = "Añadir a mano",
+            textoGuardar = "Continuar",
+            inicial = DatosAlimento("", 1, Categoria.OTROS),
+            sugerirCategoria = ParserTicket::categoriaDe,
+            onGuardar = { datos ->
+                altaManual = null
+                onAltaManual(datos, codigo)
+            },
+            onCancelar = { altaManual = null },
         )
     }
 }
@@ -560,6 +585,7 @@ private fun HojaCodigoBarras(
     fechaLeida: LocalDate?,
     avisoFecha: String?,
     onLeerFecha: () -> Unit,
+    onAnadirAMano: () -> Unit,
     seguir: Boolean,
     onSeguir: (Boolean) -> Unit,
     anadidos: Int,
@@ -587,12 +613,14 @@ private fun HojaCodigoBarras(
             Spacer(Modifier.height(4.dp))
             Text(borrador.mensaje, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(16.dp))
+            BotonPrimario("Añadirlo a mano", onAnadirAMano, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
             BotonSecundario("Probar con otro código", onRepetir, Modifier.fillMaxWidth())
         }
 
         is Borrador.Listo -> {
             val alimento = borrador.alimento
-            var cantidad by remember(alimento.id) { mutableIntStateOf(1) }
+            var cantidad by remember(alimento.id) { mutableIntStateOf(alimento.unidades()) }
             var ubicacion by remember(alimento.id) { mutableStateOf(alimento.ubicacion) }
             var dias by remember(alimento.id) { mutableIntStateOf(max(0, alimento.diasRestantes(hoy))) }
 
@@ -1068,7 +1096,7 @@ internal fun BotonSecundario(texto: String, onClick: () -> Unit, modifier: Modif
 }
 
 @Composable
-private fun DialogoCodigoManual(onCancelar: () -> Unit, onBuscar: (String) -> Unit) {
+private fun DialogoCodigoManual(onCancelar: () -> Unit, onBuscar: (String) -> Unit, onSinCodigo: () -> Unit) {
     var texto by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onCancelar,
@@ -1086,7 +1114,10 @@ private fun DialogoCodigoManual(onCancelar: () -> Unit, onBuscar: (String) -> Un
             TextButton(onClick = { onBuscar(texto) }, enabled = texto.length >= 8) { Text("Buscar") }
         },
         dismissButton = {
-            TextButton(onClick = onCancelar) { Text("Cancelar") }
+            Row {
+                TextButton(onClick = onSinCodigo) { Text("No tiene código") }
+                TextButton(onClick = onCancelar) { Text("Cancelar") }
+            }
         },
     )
 }

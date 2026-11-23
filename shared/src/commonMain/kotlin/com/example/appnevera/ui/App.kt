@@ -211,6 +211,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
                         pantalla = Pantalla.INICIO
                     },
                     onCodigoDetectado = viewModel::escanearCodigo,
+                    onAltaManual = viewModel::borradorManual,
                     onAnadirBorrador = { cantidad, dias, ubicacion, seguirEscaneando ->
                         viewModel.confirmarBorrador(cantidad, dias, ubicacion)
                         // Con "Seguir escaneando" el escáner se queda abierto para el siguiente producto

@@ -378,6 +378,28 @@ class InventarioViewModel(
         }
     }
 
+    /**
+     * Prepara un producto escrito a mano (no está en Open Food Facts o no tiene código) como borrador:
+     * la ubicación se propone por el nombre y la caducidad por la categoría. Después sigue el flujo
+     * normal de confirmación (unidades, ubicación, fecha leída del envase).
+     */
+    fun borradorManual(datos: DatosAlimento, codigo: String = "") {
+        val nombre = limpiarNombre(datos.nombre)
+        if (nombre.isEmpty()) return
+        val h = hoy()
+        val base = Alimento(
+            id = nuevoId(),
+            nombre = nombre,
+            codigoBarras = codigo,
+            categoria = datos.categoria,
+            fechaCaducidad = h.plus(DatePeriod(days = datos.categoria.diasVidaUtil)),
+            fechaRegistro = h,
+            cantidad = textoUnidades(datos.unidades.coerceIn(1, 99)),
+            ubicacion = sugerirUbicacion(nombre, datos.categoria),
+        )
+        borrador.value = Borrador.Listo(conUbicacionAprendida(base))
+    }
+
     /** Aplica la ubicación que el usuario eligió otras veces para este producto, si la hay. */
     private fun conUbicacionAprendida(alimento: Alimento): Alimento {
         val aprendida = ajustes.observarUbicaciones().value[claveUbicacion(alimento.nombre)] ?: return alimento
