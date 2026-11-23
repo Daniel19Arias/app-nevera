@@ -93,7 +93,7 @@ fun InventarioScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = 160.dp),
+        contentPadding = PaddingValues(bottom = paddingInferiorLista()),
     ) {
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {

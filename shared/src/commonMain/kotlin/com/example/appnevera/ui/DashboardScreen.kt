@@ -75,7 +75,7 @@ fun DashboardScreen(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 160.dp),
+            .padding(bottom = paddingInferiorLista()),
     ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Text(fechaLarga(estado.hoy), color = c.muted, fontSize = 13.sp)

@@ -47,7 +47,7 @@ fun RecetasScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 160.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = paddingInferiorLista()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
