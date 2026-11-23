@@ -2,6 +2,8 @@ package com.example.appnevera.data.supabase
 
 import com.example.appnevera.domain.avisos.ConfigAvisos
 import com.example.appnevera.domain.model.Ubicacion
+import com.example.appnevera.domain.recetas.MAX_RECETAS_PROPIAS
+import com.example.appnevera.domain.recetas.RecetaPropia
 import com.example.appnevera.domain.repository.AjustesRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -25,6 +27,7 @@ internal data class AjustesLecturaDto(
     val ubicaciones: Map<String, Ubicacion> = emptyMap(),
     val basicos: List<String> = emptyList(),
     @SerialName("recetas_favoritas") val recetasFavoritas: List<String> = emptyList(),
+    @SerialName("recetas_propias") val recetasPropias: List<RecetaPropia> = emptyList(),
     @SerialName("aviso_hora") val avisoHora: Int = 8,
     @SerialName("aviso_dias") val avisoDias: List<Int> = (1..7).toList(),
 )
@@ -38,6 +41,10 @@ internal data class AjustesDto(
 /** Solo las recetas favoritas. */
 @Serializable
 internal data class RecetasFavoritasDto(@SerialName("recetas_favoritas") val recetasFavoritas: List<String>)
+
+/** Solo las recetas propias. */
+@Serializable
+internal data class RecetasPropiasDto(@SerialName("recetas_propias") val recetasPropias: List<RecetaPropia>)
 
 /** Solo cuándo avisar. */
 @Serializable
@@ -63,6 +70,7 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
     private val sitios = MutableStateFlow<Map<String, Ubicacion>>(emptyMap())
     private val casa = MutableStateFlow<List<String>>(emptyList())
     private val favoritas = MutableStateFlow<List<String>>(emptyList())
+    private val propias = MutableStateFlow<List<RecetaPropia>>(emptyList())
     private val horario = MutableStateFlow(ConfigAvisos())
 
     override fun observarPresupuesto(): Flow<Double?> = presupuesto
@@ -73,16 +81,19 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
 
     override fun observarRecetasFavoritas(): StateFlow<List<String>> = favoritas
 
+    override fun observarRecetasPropias(): StateFlow<List<RecetaPropia>> = propias
+
     override fun observarAvisos(): StateFlow<ConfigAvisos> = horario
 
     override suspend fun refrescar() {
         val filas: List<AjustesLecturaDto> = client.get("ajustes") {
-            parameter("select", "presupuesto_mensual,ubicaciones,basicos,recetas_favoritas,aviso_hora,aviso_dias")
+            parameter("select", "presupuesto_mensual,ubicaciones,basicos,recetas_favoritas,recetas_propias,aviso_hora,aviso_dias")
         }.body()
         presupuesto.value = filas.firstOrNull()?.presupuestoMensual
         sitios.value = filas.firstOrNull()?.ubicaciones ?: emptyMap()
         casa.value = filas.firstOrNull()?.basicos ?: emptyList()
         favoritas.value = filas.firstOrNull()?.recetasFavoritas ?: emptyList()
+        propias.value = filas.firstOrNull()?.recetasPropias ?: emptyList()
         horario.value = filas.firstOrNull()?.let { ConfigAvisos(it.avisoHora, it.avisoDias.toSet()).normalizada() } ?: ConfigAvisos()
     }
 
@@ -103,6 +114,12 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
         val limpios = nombres.map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_BASICOS)
         guardar(BasicosDto(limpios))
         casa.value = limpios
+    }
+
+    override suspend fun guardarRecetasPropias(recetas: List<RecetaPropia>) {
+        val acotadas = recetas.take(MAX_RECETAS_PROPIAS)
+        guardar(RecetasPropiasDto(acotadas))
+        propias.value = acotadas
     }
 
     override suspend fun guardarAvisos(config: ConfigAvisos) {

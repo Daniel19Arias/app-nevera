@@ -1,5 +1,8 @@
 package com.example.appnevera.presentation
 
+import com.example.appnevera.domain.recetas.CATALOGO_RECETAS
+import com.example.appnevera.domain.recetas.MAX_RECETAS_PROPIAS
+import com.example.appnevera.domain.recetas.RecetaPropia
 import com.example.appnevera.domain.avisos.ConfigAvisos
 import com.example.appnevera.data.AjustesRepositoryEnMemoria
 import com.example.appnevera.data.RetiradaRepositoryEnMemoria
@@ -459,6 +462,33 @@ class InventarioViewModel(
         guardando {
             ajustes.guardarPresupuesto(valor)
             mensaje.value = if (valor == null) "Presupuesto quitado" else "Presupuesto guardado"
+        }
+    }
+
+    /** Recetas escritas por el usuario. */
+    val recetasPropias: StateFlow<List<RecetaPropia>> get() = ajustes.observarRecetasPropias()
+
+    /** Guarda una receta propia; si ya hay otra con ese nombre (o es del catálogo) no se guarda. */
+    fun guardarRecetaPropia(receta: RecetaPropia) {
+        val actuales = ajustes.observarRecetasPropias().value
+        val repetida = CATALOGO_RECETAS.any { it.nombre.equals(receta.nombre, ignoreCase = true) } ||
+            actuales.any { it.nombre.equals(receta.nombre, ignoreCase = true) }
+        when {
+            repetida -> mensaje.error("Ya hay una receta con ese nombre")
+            actuales.size >= MAX_RECETAS_PROPIAS -> mensaje.error("Has llegado al máximo de recetas propias")
+            else -> guardando {
+                ajustes.guardarRecetasPropias(actuales + receta)
+                mensaje.value = "Receta guardada"
+            }
+        }
+    }
+
+    fun eliminarRecetaPropia(nombre: String) {
+        guardando {
+            ajustes.guardarRecetasPropias(ajustes.observarRecetasPropias().value.filterNot { it.nombre == nombre })
+            val favoritas = ajustes.observarRecetasFavoritas().value
+            if (nombre in favoritas) ajustes.guardarRecetasFavoritas(favoritas - nombre)
+            mensaje.value = "Receta eliminada"
         }
     }
 

@@ -1,6 +1,10 @@
 package com.example.appnevera.ui
 
 import androidx.compose.foundation.background
+import com.example.appnevera.domain.recetas.recetaPropiaDeFormulario
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.model.diasRestantes
 import com.example.appnevera.domain.recetas.CATALOGO_RECETAS
+import com.example.appnevera.domain.recetas.RecetaPropia
 import com.example.appnevera.domain.recetas.RecetaSugerida
+import com.example.appnevera.domain.recetas.aReceta
+import com.example.appnevera.domain.recetas.evaluarReceta
 import com.example.appnevera.domain.recetas.recetasFavoritas
 import com.example.appnevera.domain.recetas.sugerirRecetas
 import com.example.appnevera.presentation.InventarioUiState
@@ -42,19 +49,45 @@ fun RecetasScreen(
     onAnadirFaltan: (RecetaSugerida) -> Unit,
     onFavorita: (String) -> Unit,
     onCocinar: (RecetaSugerida) -> Unit,
+    propias: List<RecetaPropia>,
+    onGuardarPropia: (RecetaPropia) -> Unit,
+    onEliminarPropia: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
+    val nombresPropios = remember(propias) { propias.map { it.nombre }.toSet() }
     val sugeridas = remember(estado.alimentos, estado.hoy) {
         sugerirRecetas(CATALOGO_RECETAS, estado.alimentos, estado.hoy)
     }
-    val favoritas = remember(estado.alimentos, estado.hoy, estado.recetasFavoritas) {
+    val favoritas = remember(estado.alimentos, estado.hoy, estado.recetasFavoritas, propias) {
         recetasFavoritas(CATALOGO_RECETAS, estado.recetasFavoritas, estado.alimentos, estado.hoy)
     }
-    // Las favoritas ya salen arriba: no se repiten en la lista de sugerencias
+    // Mis recetas: todas las escritas por el usuario, con lo que tiene y lo que le falta
+    val mias = remember(propias, estado.alimentos, estado.hoy) {
+        propias.map { evaluarReceta(it.aReceta(), estado.alimentos, estado.hoy) }
+    }
+    // Las favoritas y las propias ya salen arriba: no se repiten en la lista de sugerencias
     val sugeridasSinFavoritas = sugeridas.filter { it.receta.nombre !in estado.recetasFavoritas }
+    var creando by remember { mutableStateOf(false) }
+    var eliminando by remember { mutableStateOf<String?>(null) }
     var abierta by remember { mutableStateOf<String?>(null) }
     var cocinando by remember { mutableStateOf<RecetaSugerida?>(null) }
+
+    if (creando) {
+        DialogoReceta(
+            onGuardar = { onGuardarPropia(it); creando = false },
+            onCancelar = { creando = false },
+        )
+    }
+    eliminando?.let { nombre ->
+        AlertDialog(
+            onDismissRequest = { eliminando = null },
+            title = { Text("¿Eliminar \"$nombre\"?") },
+            text = { Text("Se borra de tus recetas. No se puede deshacer.") },
+            confirmButton = { TextButton(onClick = { onEliminarPropia(nombre); eliminando = null }) { Text("Eliminar") } },
+            dismissButton = { TextButton(onClick = { eliminando = null }) { Text("Cancelar") } },
+        )
+    }
 
     cocinando?.let { sug ->
         AlertDialog(
@@ -86,11 +119,37 @@ fun RecetasScreen(
                 )
             }
         }
-        if (favoritas.isNotEmpty()) {
+        item {
+            Text(
+                text = "＋ Crear mi receta",
+                color = c.brand,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(CircleShape).background(c.soft).clickable { creando = true }.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+        if (mias.isNotEmpty()) {
+            item { Text("Mis recetas", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            items(mias, key = { "mia-${it.receta.nombre}" }) { sug ->
+                val id = "mia-${sug.receta.nombre}"
+                TarjetaReceta(
+                    sug = sug,
+                    hoy = estado.hoy,
+                    abierta = abierta == id,
+                    favorita = sug.receta.nombre in estado.recetasFavoritas,
+                    onAlternar = { abierta = if (abierta == id) null else id },
+                    onAnadirFaltan = { onAnadirFaltan(sug) },
+                    onFavorita = { onFavorita(sug.receta.nombre) },
+                    onCocinar = { cocinando = sug },
+                    onEliminar = { eliminando = sug.receta.nombre },
+                )
+            }
+        }
+        if (favoritas.any { it.receta.nombre !in nombresPropios }) {
             item {
                 Text("Mis favoritas", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
-            items(favoritas, key = { "fav-${it.receta.nombre}" }) { sug ->
+            items(favoritas.filter { it.receta.nombre !in nombresPropios }, key = { "fav-${it.receta.nombre}" }) { sug ->
                 TarjetaReceta(
                     sug = sug,
                     hoy = estado.hoy,
@@ -106,7 +165,7 @@ fun RecetasScreen(
                 Text("Con lo que caduca", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
-        if (sugeridasSinFavoritas.isEmpty() && favoritas.isEmpty()) {
+        if (sugeridasSinFavoritas.isEmpty() && favoritas.isEmpty() && mias.isEmpty()) {
             item {
                 if (estado.alimentos.isEmpty() && estado.cargando) {
                     Text("Cargando…", color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
@@ -147,6 +206,7 @@ private fun TarjetaReceta(
     onAnadirFaltan: () -> Unit,
     onFavorita: () -> Unit,
     onCocinar: () -> Unit,
+    onEliminar: (() -> Unit)? = null,
 ) {
     val c = Nevera.colores
     Column(Modifier.fillMaxWidth().tarjeta().clickable(onClick = onAlternar).padding(16.dp)) {
@@ -233,8 +293,50 @@ private fun TarjetaReceta(
             sug.receta.pasos.forEachIndexed { i, paso ->
                 Text("${i + 1}. $paso", color = c.muted, fontSize = 13.sp)
             }
+            if (onEliminar != null) {
+                Text(
+                    "Eliminar receta",
+                    color = c.danger,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp).clip(CircleShape).clickable(onClick = onEliminar).padding(vertical = 8.dp, horizontal = 4.dp),
+                )
+            }
         } else {
             Text("Ver receta", color = c.brand, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         }
     }
+}
+
+/** Formulario para escribir una receta propia: ingredientes y pasos, uno por línea. */
+@Composable
+private fun DialogoReceta(onGuardar: (RecetaPropia) -> Unit, onCancelar: () -> Unit) {
+    var nombre by remember { mutableStateOf("") }
+    var minutos by remember { mutableStateOf("30") }
+    var ingredientes by remember { mutableStateOf("") }
+    var pasos by remember { mutableStateOf("") }
+    val receta = recetaPropiaDeFormulario(nombre, minutos, ingredientes, pasos)
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("Mi receta") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(nombre, { nombre = it.take(60) }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    minutos, { minutos = it.filter(Char::isDigit).take(3) }, label = { Text("Minutos") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    ingredientes, { ingredientes = it }, label = { Text("Ingredientes (uno por línea)") },
+                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    pasos, { pasos = it }, label = { Text("Pasos (uno por línea)") },
+                    minLines = 3, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { receta?.let(onGuardar) }, enabled = receta != null) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
 }

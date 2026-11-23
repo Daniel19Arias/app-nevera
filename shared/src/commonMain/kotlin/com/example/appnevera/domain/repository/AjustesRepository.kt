@@ -2,6 +2,7 @@ package com.example.appnevera.domain.repository
 
 import com.example.appnevera.domain.avisos.ConfigAvisos
 import com.example.appnevera.domain.model.Ubicacion
+import com.example.appnevera.domain.recetas.RecetaPropia
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,6 +20,9 @@ interface AjustesRepository {
     /** Nombres de las recetas favoritas. */
     fun observarRecetasFavoritas(): StateFlow<List<String>>
 
+    /** Recetas escritas por el usuario. */
+    fun observarRecetasPropias(): StateFlow<List<RecetaPropia>>
+
     /** Hora y días de los avisos de caducidad. */
     fun observarAvisos(): StateFlow<ConfigAvisos>
 
@@ -32,6 +36,9 @@ interface AjustesRepository {
 
     /** Guarda la lista de básicos de casa. */
     suspend fun guardarBasicos(nombres: List<String>)
+
+    /** Guarda las recetas propias. */
+    suspend fun guardarRecetasPropias(recetas: List<RecetaPropia>)
 
     /** Guarda cuándo avisar. */
     suspend fun guardarAvisos(config: ConfigAvisos)
