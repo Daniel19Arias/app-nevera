@@ -399,3 +399,13 @@ begin
       t, t || '_user_id_fkey');
   end loop;
 end $$;
+
+-- ---------- Permisos de las funciones (estado verificado en producción) ----------
+-- Ninguna función de avisos se puede llamar desde la API: solo las ejecuta pg_cron.
+revoke execute on function public.notificar_caducidad()    from public, anon, authenticated;
+revoke execute on function public.notificar_caducidad_2d() from public, anon, authenticated;
+revoke execute on function public.notificar_informe_mensual(boolean) from public, anon, authenticated;
+revoke execute on function public.texto_informe_mensual(date) from public, anon, authenticated;
+-- datos_informe_mensual(p_mes, p_clave) es pública A PROPÓSITO: la usa el flujo informe-mensual de
+-- GitHub con la clave 'informe_clave' (config_privada); sin la clave lanza "no autorizado".
+-- reiniciar_avisos_caducidad() es la función de un trigger (no hace nada si se llama directamente).
