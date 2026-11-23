@@ -94,6 +94,6 @@ class InventarioViewModelEdicionTest {
 
         vm.editarAlimento("otro", DatosAlimento("X", 1, Categoria.CARNE))
 
-        assertEquals(leche, vm.uiState.value.alimentos.single())
+        assertEquals(leche, vm.uiState.first { it.alimentos.isNotEmpty() }.alimentos.single())
     }
 }
