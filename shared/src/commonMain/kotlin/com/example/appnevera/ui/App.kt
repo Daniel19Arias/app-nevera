@@ -1,5 +1,6 @@
 package com.example.appnevera.ui
 
+import com.example.appnevera.domain.export.exportarDatosJson
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -153,6 +154,7 @@ private fun NeveraApp(
 ) {
     val c = Nevera.colores
     val estado by viewModel.uiState.collectAsState()
+    val compartir = rememberCompartirTexto()
     var pantalla by remember { mutableStateOf(Pantalla.INICIO) }
     // Alimento del inventario cuya fecha de caducidad se está volviendo a leer con la cámara
     var alimentoFecha by remember { mutableStateOf<Alimento?>(null) }
@@ -202,6 +204,7 @@ private fun NeveraApp(
                             onGuardarPresupuesto = viewModel::guardarPresupuesto,
                             avisos = viewModel.avisos.collectAsState().value,
                             onGuardarAvisos = viewModel::guardarAvisos,
+                            onExportar = { compartir("Datos de Frescor", exportarDatosJson(estado)) },
                             email = email,
                             onCerrarSesion = onCerrarSesion,
                         )
