@@ -38,6 +38,7 @@ fun AjustesScreen(
     onGuardarPresupuesto: (Double?) -> Unit,
     avisos: ConfigAvisos,
     onGuardarAvisos: (ConfigAvisos) -> Unit,
+    onExportar: () -> Unit,
     email: String?,
     onCerrarSesion: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -125,6 +126,15 @@ fun AjustesScreen(
                 BotonSecundario("+", { onGuardarAvisos(avisos.copy(hora = (avisos.hora + 1) % 24)) })
             }
             Text("Hora de España. Se avisa de lo que caduca en los próximos días.", color = c.muted, fontSize = 12.sp)
+        }
+
+        Seccion("Mis datos") {
+            Text(
+                "Descarga todo lo tuyo (nevera, lista, gastos, retiradas y ajustes) en un archivo de texto para guardarlo donde quieras.",
+                color = c.muted,
+                fontSize = 13.sp,
+            )
+            BotonSecundario("Exportar mis datos", onExportar)
         }
 
         if (onCerrarSesion != null) {
