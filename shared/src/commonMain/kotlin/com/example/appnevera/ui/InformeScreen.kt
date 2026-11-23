@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.gastos.EstadoPresupuesto
 import com.example.appnevera.domain.gastos.estadoPresupuesto
 import com.example.appnevera.domain.gastos.formatearEuros
+import com.example.appnevera.domain.gastos.gastoPorCategoria
 import com.example.appnevera.domain.gastos.mesAnterior
 import com.example.appnevera.domain.gastos.mesSiguiente
 import com.example.appnevera.domain.gastos.resumenDe
@@ -211,6 +212,40 @@ fun InformeScreen(
                             "${desperdicio.consumidas} consumidas · ${desperdicio.tiradas} tiradas",
                             color = c.muted,
                             fontSize = 14.sp,
+                        )
+                    }
+                }
+
+                val porCategoria = gastoPorCategoria(lineasCompra, anio, mes)
+                if (porCategoria.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Column(Modifier.fillMaxWidth().tarjeta().padding(20.dp)) {
+                        Text("POR CATEGORÍA", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                        porCategoria.take(6).forEach { g ->
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(g.nombre, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text(
+                                    "${formatearEuros(g.importe)} · ${g.porcentaje} %",
+                                    color = c.muted,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { g.porcentaje / 100f },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                color = c.brand,
+                                trackColor = c.soft,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Según los productos de los tickets que guardaste con precio por línea.",
+                            color = c.muted,
+                            fontSize = 11.sp,
                         )
                     }
                 }
