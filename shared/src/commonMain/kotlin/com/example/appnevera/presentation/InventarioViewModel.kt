@@ -231,7 +231,7 @@ class InventarioViewModel(
                 try {
                     gasto?.let { gastos.anadir(it) }
                     nuevos = incorporar(alimentos)
-                    gastos.anadirLineas(lineas)
+                    gastos.anadirLineas(lineas.map { it.copy(gastoId = gasto?.id) })
                     recordarCambiosDeUbicacion(alimentos)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e

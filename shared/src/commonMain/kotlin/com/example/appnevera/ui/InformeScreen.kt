@@ -77,6 +77,24 @@ fun InformeScreen(
     val esMesActual = anio == hoy.year && mes == mesHoy
     val desperdicio = retiradas.resumenRetiradasDe(anio, mes)
     var editandoPresupuesto by remember { mutableStateOf(false) }
+    var aQuitar by remember { mutableStateOf<Gasto?>(null) }
+
+    aQuitar?.let { gasto ->
+        AlertDialog(
+            onDismissRequest = { aQuitar = null },
+            title = { Text("¿Quitar esta compra?") },
+            text = {
+                Text(
+                    "Se quita la compra del ${gasto.fecha.toString().takeLast(2).toInt()} por ${formatearEuros(gasto.total)} " +
+                        "y sus productos dejan de contar en el informe. No se tocan los alimentos de la nevera.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onEliminar(gasto.id); aQuitar = null }) { Text("Quitar") }
+            },
+            dismissButton = { TextButton(onClick = { aQuitar = null }) { Text("Cancelar") } },
+        )
+    }
 
     if (editandoPresupuesto) {
         DialogoPresupuesto(
@@ -308,7 +326,7 @@ fun InformeScreen(
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .clip(CircleShape)
-                                .clickable { onEliminar(gasto.id) }
+                                .clickable { aQuitar = gasto }
                                 .padding(vertical = 4.dp),
                         )
                     }
