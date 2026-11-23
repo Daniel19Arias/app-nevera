@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,9 +24,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.appnevera.domain.compra.pareceComida
 import com.example.appnevera.domain.compra.seccionesDeCompra
 import com.example.appnevera.domain.model.ItemCompra
 
@@ -45,7 +55,7 @@ import com.example.appnevera.domain.model.ItemCompra
 fun ModoSuperScreen(
     compra: List<ItemCompra>,
     onAlternar: (String) -> Unit,
-    onTerminar: () -> Unit,
+    onTerminar: (aNevera: Set<String>) -> Unit,
     onCerrar: () -> Unit,
 ) {
     val c = Nevera.colores
@@ -54,6 +64,15 @@ fun ModoSuperScreen(
     val pendientes = compra.filter { !it.marcado }
     val cogidos = compra.filter { it.marcado }
     val secciones = remember(pendientes) { seccionesDeCompra(pendientes) }
+    var terminando by remember { mutableStateOf(false) }
+
+    if (terminando) {
+        DialogoTerminar(
+            cogidos = cogidos,
+            onConfirmar = { ids -> terminando = false; onTerminar(ids) },
+            onCancelar = { terminando = false },
+        )
+    }
 
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         Row(
@@ -121,8 +140,8 @@ fun ModoSuperScreen(
         if (cogidos.isNotEmpty()) {
             Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
                 BotonPrimario(
-                    texto = "Terminar (quitar los ${cogidos.size} cogidos)",
-                    onClick = onTerminar,
+                    texto = "Terminar la compra (${cogidos.size} cogidos)",
+                    onClick = { terminando = true },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -130,6 +149,45 @@ fun ModoSuperScreen(
             Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
     }
+}
+
+/** Al terminar: elegir qué de lo cogido pasa a la nevera (por defecto, lo que parece comida). */
+@Composable
+private fun DialogoTerminar(cogidos: List<ItemCompra>, onConfirmar: (Set<String>) -> Unit, onCancelar: () -> Unit) {
+    val elegidos = remember { mutableStateListOf<String>().apply { addAll(cogidos.filter { pareceComida(it.nombre) }.map { it.id }) } }
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("¿Qué pasa a la nevera?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Se quitan de la lista los ${cogidos.size} cogidos. Marca los que quieres apuntar en tu inventario.", fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                cogidos.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = item.id in elegidos,
+                                role = androidx.compose.ui.semantics.Role.Checkbox,
+                                onValueChange = { marcado -> if (marcado) elegidos.add(item.id) else elegidos.remove(item.id) },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = item.id in elegidos, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(item.nombre, fontSize = 15.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirmar(elegidos.toSet()) }) {
+                Text(if (elegidos.isEmpty()) "Solo quitar de la lista" else "Añadir ${elegidos.size} a la nevera")
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
 }
 
 @Composable

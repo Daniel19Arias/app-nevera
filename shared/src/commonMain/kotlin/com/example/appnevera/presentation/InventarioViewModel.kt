@@ -18,6 +18,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.compra.alimentoDeCompra
 import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.DatosAlimento
 import com.example.appnevera.domain.model.limpiarNombre
@@ -527,6 +528,35 @@ class InventarioViewModel(
                 mensaje.error("Devuelto, pero no se pudo limpiar el registro de desperdicio")
             } else {
                 mensaje.value = "${d.original.nombre} vuelve a la nevera"
+            }
+        }
+    }
+
+    /**
+     * Cierra la compra: lo marcado se quita de la lista y, de ello, los artículos de [aNevera] pasan al
+     * inventario con categoría, ubicación y caducidad propuestas. Los alimentos se guardan primero:
+     * si falla, la lista queda intacta y se puede reintentar sin duplicar nada.
+     */
+    fun terminarCompra(aNevera: Set<String>) {
+        guardando {
+            val marcados = compras.observar().first().filter { it.marcado }
+            if (marcados.isEmpty()) return@guardando
+            val nuevos = marcados
+                .filter { it.id in aNevera }
+                .map { conUbicacionAprendida(alimentoDeCompra(it.nombre, hoy())) }
+            val guardados = mutableListOf<Alimento>()
+            try {
+                nuevos.forEach { repositorio.anadir(it); guardados += it }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                guardados.forEach { runCatching { repositorio.eliminar(it.id) } }
+                throw e
+            }
+            marcados.forEach { compras.eliminar(it.id) }
+            mensaje.value = when {
+                nuevos.isEmpty() -> "Compra terminada"
+                nuevos.size == 1 -> "${nuevos.first().nombre} pasa a la nevera"
+                else -> "${nuevos.size} productos pasan a la nevera"
             }
         }
     }

@@ -3,6 +3,7 @@ package com.example.appnevera.domain.compra
 import com.example.appnevera.domain.model.Categoria
 import com.example.appnevera.domain.model.ItemCompra
 import com.example.appnevera.domain.ticket.ParserTicket
+import kotlinx.datetime.plus
 
 /** Un tramo de la lista de la compra: los artículos de una misma sección de la tienda. */
 data class SeccionCompra(val titulo: String, val items: List<ItemCompra>)
@@ -31,3 +32,25 @@ fun seccionesDeCompra(pendientes: List<ItemCompra>): List<SeccionCompra> {
         .sortedBy { it.nombre.lowercase() }
     return if (resto.isEmpty()) secciones else secciones + SeccionCompra(OTRAS_COSAS, resto)
 }
+
+/**
+ * Convierte un artículo comprado en un alimento de la nevera: categoría por el nombre, ubicación
+ * propuesta (despensa para los secos, congelador para los congelados…) y caducidad por esa vida útil.
+ */
+fun alimentoDeCompra(nombre: String, hoy: kotlinx.datetime.LocalDate): com.example.appnevera.domain.model.Alimento {
+    val categoria = ParserTicket.categoriaDe(nombre) ?: Categoria.OTROS
+    val ubicacion = com.example.appnevera.domain.model.sugerirUbicacion(nombre, categoria)
+    return com.example.appnevera.domain.model.Alimento(
+        id = com.example.appnevera.domain.model.nuevoId(),
+        nombre = nombre,
+        codigoBarras = "",
+        categoria = categoria,
+        fechaCaducidad = hoy.plus(kotlinx.datetime.DatePeriod(days = ubicacion.diasVidaUtil(categoria))),
+        fechaRegistro = hoy,
+        cantidad = "1 ud",
+        ubicacion = ubicacion,
+    )
+}
+
+/** ¿Parece comida? Si no se reconoce ("papel de cocina", "detergente"), por defecto no se mete en la nevera. */
+fun pareceComida(nombre: String): Boolean = ParserTicket.categoriaDe(nombre) != null
