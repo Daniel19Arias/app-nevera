@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.appnevera.domain.model.Alimento
 import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.DIAS_SOBRAS_POR_DEFECTO
 import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.model.coincideBusqueda
 import com.example.appnevera.domain.model.diasRestantes
@@ -55,6 +58,8 @@ fun InventarioScreen(
     onConsumir: (id: String, reponer: Boolean, unidades: Int) -> Unit,
     onLeerFecha: (Alimento) -> Unit,
     onMover: (Alimento, Ubicacion) -> Unit,
+    onAbrir: (Alimento) -> Unit,
+    onAnadirSobras: (nombre: String, dias: Int) -> Unit,
     modifier: Modifier = Modifier,
     onCerrarSesion: (() -> Unit)? = null,
 ) {
@@ -63,6 +68,17 @@ fun InventarioScreen(
     var sitio by remember { mutableStateOf<Ubicacion?>(null) }
     var abierto by remember { mutableStateOf<String?>(null) }
     var consulta by remember { mutableStateOf("") }
+    var apuntandoSobras by remember { mutableStateOf(false) }
+
+    if (apuntandoSobras) {
+        DialogoSobras(
+            onGuardar = { nombre, dias ->
+                onAnadirSobras(nombre, dias)
+                apuntandoSobras = false
+            },
+            onCancelar = { apuntandoSobras = false },
+        )
+    }
 
     val grupos = remember(estado.alimentos, sitio, consulta) {
         estado.alimentos
@@ -91,6 +107,19 @@ fun InventarioScreen(
                         color = c.ink,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "+ Sobras",
+                        color = c.brand,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.soft)
+                            .clickable { apuntandoSobras = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                     if (onCerrarSesion != null) {
                         Text(
@@ -228,6 +257,10 @@ fun InventarioScreen(
                                 onLeerFecha(alimento)
                             },
                             onMover = { ubicacion -> onMover(alimento, ubicacion) },
+                            onAbrir = {
+                                abierto = null
+                                onAbrir(alimento)
+                            },
                         )
                     }
                 }
@@ -262,6 +295,7 @@ private fun FilaAlimento(
     onConsumir: (reponer: Boolean, unidades: Int) -> Unit,
     onLeerFecha: () -> Unit,
     onMover: (Ubicacion) -> Unit,
+    onAbrir: () -> Unit,
 ) {
     val c = Nevera.colores
     val dias = alimento.diasRestantes(estado.hoy)
@@ -340,6 +374,14 @@ private fun FilaAlimento(
                 SelectorUbicacion(alimento.ubicacion, onMover)
             }
             BotonAccion(
+                texto = "Marcar como abierto (caduca antes)",
+                colorTexto = c.ink,
+                fondo = c.surface,
+                borde = c.line,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onAbrir,
+            )
+            BotonAccion(
                 texto = "Volver a leer la fecha de caducidad",
                 colorTexto = c.ink,
                 fondo = c.surface,
@@ -350,6 +392,36 @@ private fun FilaAlimento(
             }
         }
     }
+}
+
+/** Pide el nombre y cuántos días aguantan unas sobras cocinadas. */
+@Composable
+private fun DialogoSobras(onGuardar: (String, Int) -> Unit, onCancelar: () -> Unit) {
+    var nombre by remember { mutableStateOf("") }
+    var dias by remember { mutableIntStateOf(DIAS_SOBRAS_POR_DEFECTO) }
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        title = { Text("Apuntar sobras") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it.take(50) },
+                    placeholder = { Text("Qué sobra (lentejas, tortilla…)") },
+                    singleLine = true,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 3, 5).forEach { d ->
+                        Chip(if (d == 1) "1 día" else "$d días", seleccionado = dias == d) { dias = d }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onGuardar(nombre, dias) }, enabled = nombre.isNotBlank()) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
+    )
 }
 
 @Composable

@@ -18,6 +18,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.domain.model.Alimento
+import com.example.appnevera.domain.model.Categoria
+import com.example.appnevera.domain.model.DIAS_SOBRAS_POR_DEFECTO
+import com.example.appnevera.domain.model.MAX_DIAS_SOBRAS
+import com.example.appnevera.domain.model.diasTrasAbrir
 import com.example.appnevera.domain.model.Gasto
 import com.example.appnevera.domain.model.LineaCompra
 import com.example.appnevera.domain.model.ItemCompra
@@ -290,6 +294,60 @@ class InventarioViewModel(
                 acortar -> ". Caducidad acortada: una vez descongelado dura poco"
                 else -> ""
             }
+        }
+    }
+
+    /**
+     * Marca un producto como abierto: su caducidad pasa a lo que dura abierto según su categoría.
+     * Nunca la alarga: si ya caducaba antes, se queda como estaba.
+     */
+    fun marcarAbierto(id: String) {
+        guardando {
+            val alimento = repositorio.obtenerPorId(id) ?: return@guardando
+            val tope = hoy().plus(DatePeriod(days = diasTrasAbrir(alimento.categoria)))
+            if (alimento.fechaCaducidad <= tope) {
+                mensaje.value = "${alimento.nombre} ya caduca antes de ese plazo"
+                return@guardando
+            }
+            repositorio.actualizar(alimento.copy(fechaCaducidad = tope))
+            val dias = diasTrasAbrir(alimento.categoria)
+            mensaje.value = "Abierto: caduca en $dias ${if (dias == 1) "día" else "días"}"
+        }
+    }
+
+    /** Apunta comida cocinada que sobra: va a la nevera y caduca en [dias] días (1..[MAX_DIAS_SOBRAS]). */
+    fun anadirSobras(nombre: String, dias: Int = DIAS_SOBRAS_POR_DEFECTO) {
+        val limpio = nombre.trim().replace(Regex("\\s+"), " ").take(50)
+        if (limpio.isEmpty()) return
+        guardando {
+            val hoyLocal = hoy()
+            repositorio.anadir(
+                Alimento(
+                    id = nuevoId(),
+                    nombre = "$limpio (sobras)",
+                    codigoBarras = "",
+                    categoria = Categoria.OTROS,
+                    fechaCaducidad = hoyLocal.plus(DatePeriod(days = dias.coerceIn(1, MAX_DIAS_SOBRAS))),
+                    fechaRegistro = hoyLocal,
+                    ubicacion = Ubicacion.NEVERA,
+                ),
+            )
+            mensaje.value = "Sobras de $limpio apuntadas"
+        }
+    }
+
+    /** Añade a la lista de la compra los ingredientes que faltan para una receta; no repite lo que ya está. */
+    fun anadirFaltantesACompra(ingredientes: List<String>, receta: String) {
+        guardando {
+            val existentes = compras.observar().first().map { claveUbicacion(it.nombre) }.toMutableSet()
+            var nuevos = 0
+            for (nombre in ingredientes.map { it.trim() }.filter { it.isNotEmpty() }) {
+                if (existentes.add(claveUbicacion(nombre))) {
+                    compras.anadir(ItemCompra(id = nuevoId(), nombre = nombre, nota = "Para $receta"))
+                    nuevos++
+                }
+            }
+            mensaje.value = if (nuevos == 0) "Ya está todo en la lista" else "$nuevos añadidos a la compra"
         }
     }
 
