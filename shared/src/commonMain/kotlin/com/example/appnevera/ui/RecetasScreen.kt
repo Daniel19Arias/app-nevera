@@ -62,16 +62,18 @@ fun RecetasScreen(
         }
         if (sugeridas.isEmpty()) {
             item {
-                Text(
-                    text = if (estado.alimentos.isEmpty()) {
-                        "Añade alimentos a la nevera y te propongo qué cocinar."
-                    } else {
-                        "No encuentro recetas con lo que tienes ahora. Prueba cuando añadas más alimentos."
-                    },
-                    color = c.muted,
-                    fontSize = 14.sp,
-                    modifier = Modifier.fillMaxWidth().tarjeta().padding(20.dp),
-                )
+                if (estado.alimentos.isEmpty() && estado.cargando) {
+                    Text("Cargando…", color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
+                } else {
+                    EstadoVacio(
+                        titulo = if (estado.alimentos.isEmpty()) "Aún no hay nada que cocinar" else "Sin recetas por ahora",
+                        texto = if (estado.alimentos.isEmpty()) {
+                            "Añade alimentos a la nevera y te propongo qué cocinar con lo que caduca antes."
+                        } else {
+                            "No encuentro recetas con lo que tienes ahora. Prueba cuando añadas más alimentos."
+                        },
+                    )
+                }
             }
         }
         items(sugeridas, key = { it.receta.nombre }) { sug ->
