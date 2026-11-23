@@ -5,6 +5,7 @@ import com.example.appnevera.domain.model.Retirada
 import com.example.appnevera.domain.repository.RetiradaRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -66,5 +67,12 @@ class RetiradaRepositorySupabase(private val client: HttpClient) : RetiradaRepos
             )
         }
         items.update { it + retirada }
+    }
+
+    override suspend fun eliminar(id: String) {
+        client.delete("retiradas") {
+            parameter("id", "eq.$id")
+        }
+        items.update { lista -> lista.filterNot { it.id == id } }
     }
 }

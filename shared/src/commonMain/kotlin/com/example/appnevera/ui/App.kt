@@ -256,6 +256,7 @@ private fun NeveraApp(viewModel: InventarioViewModel, onCerrarSesion: (() -> Uni
             AvisoSuperior(
                 mensaje = estado.mensaje,
                 esError = estado.mensajeEsError,
+                accion = if (estado.deshacerDisponible) "Deshacer" to viewModel::deshacer else null,
                 onOcultar = viewModel::mensajeMostrado,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
@@ -351,6 +352,7 @@ private fun BotonEscanear(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun AvisoSuperior(
     mensaje: String?,
     esError: Boolean,
+    accion: Pair<String, () -> Unit>?,
     onOcultar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -363,7 +365,7 @@ private fun AvisoSuperior(
 
     LaunchedEffect(mensaje) {
         if (mensaje != null) {
-            delay(if (esError) 5_500 else 2_600)
+            delay(if (esError) 5_500 else if (accion != null) 6_000 else 2_600)
             onOcultar()
         }
     }
@@ -395,7 +397,21 @@ private fun AvisoSuperior(
                     Icon(Icons.Filled.Check, null, tint = Color(0xFF10281C), modifier = Modifier.size(13.dp))
                 }
             }
-            Text(ultimo, color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(ultimo, color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (accion != null) {
+                Text(
+                    text = accion.first,
+                    color = c.mint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = accion.second)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }

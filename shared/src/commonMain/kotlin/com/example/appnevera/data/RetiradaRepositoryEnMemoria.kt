@@ -16,4 +16,8 @@ class RetiradaRepositoryEnMemoria(inicial: List<Retirada> = emptyList()) : Retir
     override suspend fun anadir(retirada: Retirada) {
         items.update { it + retirada }
     }
+
+    override suspend fun eliminar(id: String) {
+        items.update { lista -> lista.filterNot { it.id == id } }
+    }
 }

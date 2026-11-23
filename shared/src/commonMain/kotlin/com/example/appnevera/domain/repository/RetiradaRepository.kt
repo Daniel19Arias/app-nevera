@@ -11,4 +11,7 @@ interface RetiradaRepository {
     suspend fun refrescar()
 
     suspend fun anadir(retirada: Retirada)
+
+    /** Quita un apunte (al deshacer un consumo). No falla si ya no existe. */
+    suspend fun eliminar(id: String)
 }
