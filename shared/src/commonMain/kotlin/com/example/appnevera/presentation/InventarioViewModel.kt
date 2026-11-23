@@ -68,6 +68,8 @@ class InventarioViewModel(
     // Las escrituras van de una en una: dos toques seguidos leerían el mismo estado y se pisarían.
     private val escritura = Mutex()
     private var anadiendoTicket = false
+    // Lo último que se consumió o tiró, mientras se pueda deshacer
+    private val deshacerPendiente = MutableStateFlow<Deshacer?>(null)
     private var escaneoJob: Job? = null
 
     /** Estado de la pantalla. El repositorio garantiza el orden por caducidad más próxima. */
@@ -82,8 +84,8 @@ class InventarioViewModel(
             ajustes.observarPresupuesto(),
             ::EstadoExtra,
         ),
-        combine(cargando, mensaje.flow, ::Pair),
-    ) { alimentos, itemsCompra, extra, (estaCargando, aviso) ->
+        combine(cargando, mensaje.flow, deshacerPendiente, ::Triple),
+    ) { alimentos, itemsCompra, extra, (estaCargando, aviso, paraDeshacer) ->
         InventarioUiState(
             alimentos = alimentos,
             compra = itemsCompra,
@@ -96,6 +98,7 @@ class InventarioViewModel(
             cargando = estaCargando,
             mensaje = aviso?.texto,
             mensajeEsError = aviso?.error == true,
+            deshacerDisponible = paraDeshacer != null,
             hoy = hoy(),
         )
     }.stateIn(
@@ -409,23 +412,56 @@ class InventarioViewModel(
             val quitar = unidades.coerceAtLeast(1)
             if (quitar < total) {
                 // Consumo parcial: se queda el resto en la nevera (p. ej. pack de 4 → x2).
-                repositorio.actualizar(alimento.copy(cantidad = textoUnidades(total - quitar)))
-                registrarRetirada(alimento, quitar, consumida = reponer)
+                val resto = textoUnidades(total - quitar)
+                repositorio.actualizar(alimento.copy(cantidad = resto))
+                val retiradaId = registrarRetirada(alimento, quitar, consumida = reponer)
+                deshacerPendiente.value = Deshacer(alimento, parcial = true, restoTrasConsumir = resto, retiradaId = retiradaId, itemCompraId = null)
                 mensaje.value = if (reponer) "Consumido: quedan ${total - quitar}" else "Retirado: quedan ${total - quitar}"
                 return@guardando
             }
             repositorio.eliminar(id)
-            registrarRetirada(alimento, total, consumida = reponer)
+            val retiradaId = registrarRetirada(alimento, total, consumida = reponer)
+            var itemCompraId: String? = null
             if (reponer && compras.observar().first().none { claveUbicacion(it.nombre) == claveUbicacion(alimento.nombre) }) {
-                compras.anadir(
-                    ItemCompra(
-                        id = nuevoId(),
-                        nombre = alimento.nombre,
-                        nota = "Marcado como consumido",
-                    ),
-                )
+                val item = ItemCompra(id = nuevoId(), nombre = alimento.nombre, nota = "Marcado como consumido")
+                compras.anadir(item)
+                itemCompraId = item.id
             }
+            deshacerPendiente.value = Deshacer(alimento, parcial = false, restoTrasConsumir = null, retiradaId = retiradaId, itemCompraId = itemCompraId)
             mensaje.value = if (reponer) "Consumido. Lo añadimos a la compra" else "Producto retirado"
+        }
+    }
+
+    /**
+     * Deshace el último consumo o retirada: devuelve el alimento (o las unidades), quita el apunte de
+     * desperdicio y quita de la compra lo que ese consumo había añadido. Solo vale para lo último.
+     */
+    fun deshacer() {
+        val d = deshacerPendiente.value ?: return
+        guardando(limpiarDeshacer = false) {
+            val actual = repositorio.obtenerPorId(d.original.id)
+            if (d.parcial && actual != null) {
+                if (actual.cantidad != d.restoTrasConsumir) {
+                    deshacerPendiente.value = null
+                    mensaje.error("Ya no se puede deshacer: el producto ha cambiado")
+                    return@guardando
+                }
+                repositorio.actualizar(actual.copy(cantidad = d.original.cantidad))
+            } else if (actual == null) {
+                repositorio.anadir(d.original)
+            }
+            deshacerPendiente.value = null
+            // Lo secundario (estadísticas y compra) no debe dejar el alimento sin devolver
+            val fallo = runCatching {
+                d.retiradaId?.let { retiradas.eliminar(it) }
+                d.itemCompraId?.let { compras.eliminar(it) }
+            }.exceptionOrNull()
+            if (fallo is CancellationException) throw fallo
+            if (fallo != null) {
+                mensaje.error("Devuelto, pero no se pudo limpiar el registro de desperdicio")
+            } else {
+                mensaje.value = "${d.original.nombre} vuelve a la nevera"
+            }
         }
     }
 
@@ -469,13 +505,19 @@ class InventarioViewModel(
     /** La UI llama a esto una vez mostrado el mensaje, para no repetirlo. */
     fun mensajeMostrado() {
         mensaje.value = null
+        // Pasado el aviso ya no se ofrece deshacer
+        deshacerPendiente.value = null
     }
 
     /** Ejecuta una operación de escritura y avisa al usuario si no se pudo guardar. */
-    private fun guardando(operacion: suspend () -> Unit) {
+    private fun guardando(limpiarDeshacer: Boolean = true, operacion: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                escritura.withLock { operacion() }
+                // Cualquier otra escritura invalida el "deshacer": solo se deshace lo último
+                escritura.withLock {
+                    if (limpiarDeshacer) deshacerPendiente.value = null
+                    operacion()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -488,11 +530,12 @@ class InventarioViewModel(
      * Apunta lo consumido o tirado para las estadísticas de desperdicio. Es información secundaria:
      * si no se puede guardar, retirar el alimento sigue contando como hecho.
      */
-    private suspend fun registrarRetirada(alimento: Alimento, unidades: Int, consumida: Boolean) {
+    private suspend fun registrarRetirada(alimento: Alimento, unidades: Int, consumida: Boolean): String? {
         try {
+            val id = nuevoId()
             retiradas.anadir(
                 Retirada(
-                    id = nuevoId(),
+                    id = id,
                     fecha = hoy(),
                     nombre = alimento.nombre,
                     categoria = alimento.categoria,
@@ -500,10 +543,12 @@ class InventarioViewModel(
                     consumida = consumida,
                 ),
             )
+            return id
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // sin conexión o tabla no disponible: no se bloquea el consumo
+            return null
         }
     }
 
@@ -568,6 +613,17 @@ class InventarioViewModel(
     }
 
     private data class Aviso(val texto: String, val error: Boolean)
+
+    /** Foto de lo último que se consumió o tiró, para poder volver atrás. */
+    private class Deshacer(
+        val original: Alimento,
+        val parcial: Boolean,
+        /** Cantidad que quedó tras un consumo parcial; si ha cambiado, ya no se puede deshacer. */
+        val restoTrasConsumir: String?,
+        val retiradaId: String?,
+        /** Artículo que este consumo añadió a la compra (null si ya estaba o no se añadió). */
+        val itemCompraId: String?,
+    )
 
     private fun mensajeDeError(e: Exception): String = when (e) {
         is ProductoNoEncontradoException -> "No encontramos el producto ${e.codigo}"
