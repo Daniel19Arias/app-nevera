@@ -331,6 +331,7 @@ private fun FilaAlimento(
 ) {
     val c = Nevera.colores
     val dias = alimento.diasRestantes(estado.hoy)
+    val vibrar = rememberVibrar()
     val total = alimento.unidades()
     var aConsumir by remember(alimento.id, total) { mutableIntStateOf(total) }
 
@@ -391,14 +392,14 @@ private fun FilaAlimento(
                     fondo = c.brand,
                     borde = null,
                     modifier = Modifier.weight(1f),
-                ) { onConsumir(true, aConsumir) }
+                ) { vibrar(); onConsumir(true, aConsumir) }
                 BotonAccion(
                     texto = "Tirar",
                     colorTexto = c.danger,
                     fondo = c.surface,
                     borde = c.line,
                     modifier = Modifier.weight(1f),
-                ) { onConsumir(false, aConsumir) }
+                ) { vibrar(); onConsumir(false, aConsumir) }
             }
             Column(Modifier.fillMaxWidth()) {
                 Text("Guardado en", color = c.muted, fontSize = 13.sp)

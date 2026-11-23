@@ -3,6 +3,7 @@ package com.example.appnevera.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,7 +64,7 @@ fun ModoSuperScreen(
                 Icons.Filled.Close,
                 contentDescription = "Cerrar modo súper",
                 tint = c.ink,
-                modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onCerrar).padding(8.dp),
+                modifier = Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onCerrar).padding(10.dp),
             )
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -134,11 +135,16 @@ fun ModoSuperScreen(
 @Composable
 private fun FilaSuper(item: ItemCompra, onAlternar: (String) -> Unit) {
     val c = Nevera.colores
+    val vibrar = rememberVibrar()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-            .clickable { onAlternar(item.id) }
+            .toggleable(
+                value = item.marcado,
+                role = androidx.compose.ui.semantics.Role.Checkbox,
+                onValueChange = { vibrar(); onAlternar(item.id) },
+            )
             .padding(vertical = 14.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

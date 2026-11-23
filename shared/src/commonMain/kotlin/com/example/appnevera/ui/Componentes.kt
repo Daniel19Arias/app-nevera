@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -116,7 +118,13 @@ internal fun TituloSeccion(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.size(20.dp)) { icono() }
-            Text(titulo, color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+            Text(
+                titulo,
+                color = c.ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+            )
         }
         Spacer(Modifier.width(8.dp))
         derecha()
@@ -164,8 +172,10 @@ private fun BotonRedondo(
     contenido: @Composable () -> Unit,
 ) {
     val c = Nevera.colores
+    // El círculo mide 32 dp, pero el área táctil llega a los 48 dp que pide la accesibilidad
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(32.dp)
             .clip(CircleShape)
             .background(c.surface)
@@ -216,5 +226,14 @@ internal fun EstadoVacio(
             Spacer(Modifier.height(20.dp))
             BotonPrimario(accion.first, accion.second, Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** Vibración corta de confirmación al marcar, consumir o añadir. */
+@Composable
+internal fun rememberVibrar(): () -> Unit {
+    val haptico = androidx.compose.ui.platform.LocalHapticFeedback.current
+    return androidx.compose.runtime.remember(haptico) {
+        { haptico.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
     }
 }
