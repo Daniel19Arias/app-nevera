@@ -244,10 +244,22 @@ begin
 end $$;
 revoke execute on function public.secreto_cron() from public, anon, authenticated;
 
+-- ¿Toca avisar ahora? El cron se ejecuta cada hora; aquí se comprueba la hora y el día elegidos.
+create or replace function public.toca_avisar()
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (
+    select 1 from public.ajustes a
+    where a.aviso_hora = extract(hour from (now() at time zone 'Europe/Madrid'))::int
+      and extract(isodow from (now() at time zone 'Europe/Madrid'))::int = any (a.aviso_dias)
+  ) or not exists (select 1 from public.ajustes)
+$$;
+revoke execute on function public.toca_avisar() from public, anon, authenticated;
+
 create or replace function public.notificar_caducidad()
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare r record;
 begin
+  if not public.toca_avisar() then return; end if;
   for r in select id, nombre, (fecha_caducidad - current_date) as dias
            from public.alimentos
            where fecha_caducidad between current_date and current_date + 4
@@ -265,6 +277,7 @@ create or replace function public.notificar_caducidad_2d()
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare r record;
 begin
+  if not public.toca_avisar() then return; end if;
   for r in select id, nombre, (fecha_caducidad - current_date) as dias
            from public.alimentos
            where fecha_caducidad between current_date and current_date + 2
@@ -300,8 +313,9 @@ begin
 end $$;
 
 -- Tareas programadas (descomenta si aún no existen):
--- select cron.schedule('caducidad-diaria', '0 8 * * *',  'select public.notificar_caducidad()');
--- select cron.schedule('caducidad-2d',     '0 8 * * *',  'select public.notificar_caducidad_2d()');
+-- Los avisos de caducidad se ejecutan cada hora y deciden según los ajustes (toca_avisar).
+-- select cron.schedule('caducidad-diaria', '0 * * * *',  'select public.notificar_caducidad()');
+-- select cron.schedule('caducidad-2d',     '0 * * * *',  'select public.notificar_caducidad_2d()');
 -- select cron.schedule('informe-mensual',  '0 18 * * *', 'select public.notificar_informe_mensual()');
 
 -- Si cambia la fecha de caducidad (p. ej. al volver a leerla con la cámara), los avisos
@@ -364,6 +378,9 @@ alter table public.alimentos
 alter table public.ajustes add column if not exists ubicaciones jsonb not null default '{}'::jsonb;
 -- Productos que siempre deben haber en casa (nombres): los que faltan se sugieren en la compra
 alter table public.ajustes add column if not exists basicos jsonb not null default '[]'::jsonb;
+-- Cuándo avisar de lo que caduca: hora (de España) y días ISO (1 = lunes ... 7 = domingo)
+alter table public.ajustes add column if not exists aviso_hora smallint not null default 8 check (aviso_hora between 0 and 23);
+alter table public.ajustes add column if not exists aviso_dias smallint[] not null default '{1,2,3,4,5,6,7}';
 -- Nombres de las recetas favoritas
 alter table public.ajustes add column if not exists recetas_favoritas jsonb not null default '[]'::jsonb;
 

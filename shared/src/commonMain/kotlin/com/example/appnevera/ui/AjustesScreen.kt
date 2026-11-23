@@ -19,10 +19,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.appnevera.domain.avisos.ConfigAvisos
 import com.example.appnevera.domain.gastos.formatearEuros
 
 /**
@@ -34,6 +36,8 @@ fun AjustesScreen(
     preferencias: Preferencias,
     presupuesto: Double?,
     onGuardarPresupuesto: (Double?) -> Unit,
+    avisos: ConfigAvisos,
+    onGuardarAvisos: (ConfigAvisos) -> Unit,
     email: String?,
     onCerrarSesion: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -100,6 +104,27 @@ fun AjustesScreen(
                 fontWeight = FontWeight.Bold,
             )
             BotonSecundario(if (presupuesto == null) "Fijar presupuesto" else "Cambiar presupuesto", { editandoPresupuesto = true })
+        }
+
+        Seccion("Avisos de caducidad") {
+            Text(avisos.resumen(), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ConfigAvisos.NOMBRES_DIAS.forEachIndexed { i, nombreDia ->
+                    val dia = i + 1
+                    Chip(nombreDia, seleccionado = dia in avisos.dias) {
+                        onGuardarAvisos(avisos.copy(dias = if (dia in avisos.dias) avisos.dias - dia else avisos.dias + dia))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BotonSecundario("−", { onGuardarAvisos(avisos.copy(hora = (avisos.hora + 23) % 24)) })
+                Text("${avisos.hora.toString().padStart(2, '0')}:00", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                BotonSecundario("+", { onGuardarAvisos(avisos.copy(hora = (avisos.hora + 1) % 24)) })
+            }
+            Text("Hora de España. Se avisa de lo que caduca en los próximos días.", color = c.muted, fontSize = 12.sp)
         }
 
         if (onCerrarSesion != null) {

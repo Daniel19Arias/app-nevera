@@ -1,5 +1,6 @@
 package com.example.appnevera.data.supabase
 
+import com.example.appnevera.domain.avisos.ConfigAvisos
 import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.repository.AjustesRepository
 import io.ktor.client.HttpClient
@@ -24,6 +25,8 @@ internal data class AjustesLecturaDto(
     val ubicaciones: Map<String, Ubicacion> = emptyMap(),
     val basicos: List<String> = emptyList(),
     @SerialName("recetas_favoritas") val recetasFavoritas: List<String> = emptyList(),
+    @SerialName("aviso_hora") val avisoHora: Int = 8,
+    @SerialName("aviso_dias") val avisoDias: List<Int> = (1..7).toList(),
 )
 
 /** Solo el presupuesto: al guardar con "merge" las demás columnas no se tocan. */
@@ -35,6 +38,13 @@ internal data class AjustesDto(
 /** Solo las recetas favoritas. */
 @Serializable
 internal data class RecetasFavoritasDto(@SerialName("recetas_favoritas") val recetasFavoritas: List<String>)
+
+/** Solo cuándo avisar. */
+@Serializable
+internal data class AvisosDto(
+    @SerialName("aviso_hora") val avisoHora: Int,
+    @SerialName("aviso_dias") val avisoDias: List<Int>,
+)
 
 /** Solo los básicos de casa. */
 @Serializable
@@ -53,6 +63,7 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
     private val sitios = MutableStateFlow<Map<String, Ubicacion>>(emptyMap())
     private val casa = MutableStateFlow<List<String>>(emptyList())
     private val favoritas = MutableStateFlow<List<String>>(emptyList())
+    private val horario = MutableStateFlow(ConfigAvisos())
 
     override fun observarPresupuesto(): Flow<Double?> = presupuesto
 
@@ -62,14 +73,17 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
 
     override fun observarRecetasFavoritas(): StateFlow<List<String>> = favoritas
 
+    override fun observarAvisos(): StateFlow<ConfigAvisos> = horario
+
     override suspend fun refrescar() {
         val filas: List<AjustesLecturaDto> = client.get("ajustes") {
-            parameter("select", "presupuesto_mensual,ubicaciones,basicos,recetas_favoritas")
+            parameter("select", "presupuesto_mensual,ubicaciones,basicos,recetas_favoritas,aviso_hora,aviso_dias")
         }.body()
         presupuesto.value = filas.firstOrNull()?.presupuestoMensual
         sitios.value = filas.firstOrNull()?.ubicaciones ?: emptyMap()
         casa.value = filas.firstOrNull()?.basicos ?: emptyList()
         favoritas.value = filas.firstOrNull()?.recetasFavoritas ?: emptyList()
+        horario.value = filas.firstOrNull()?.let { ConfigAvisos(it.avisoHora, it.avisoDias.toSet()).normalizada() } ?: ConfigAvisos()
     }
 
     override suspend fun guardarPresupuesto(euros: Double?) {
@@ -89,6 +103,12 @@ class AjustesRepositorySupabase(private val client: HttpClient) : AjustesReposit
         val limpios = nombres.map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_BASICOS)
         guardar(BasicosDto(limpios))
         casa.value = limpios
+    }
+
+    override suspend fun guardarAvisos(config: ConfigAvisos) {
+        val c = config.normalizada()
+        guardar(AvisosDto(c.hora, c.dias.sorted()))
+        horario.value = c
     }
 
     override suspend fun guardarRecetasFavoritas(nombres: List<String>) {

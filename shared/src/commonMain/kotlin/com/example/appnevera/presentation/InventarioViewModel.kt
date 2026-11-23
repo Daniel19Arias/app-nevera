@@ -1,5 +1,6 @@
 package com.example.appnevera.presentation
 
+import com.example.appnevera.domain.avisos.ConfigAvisos
 import com.example.appnevera.data.AjustesRepositoryEnMemoria
 import com.example.appnevera.data.RetiradaRepositoryEnMemoria
 import com.example.appnevera.domain.gastos.EstadoPresupuesto
@@ -458,6 +459,16 @@ class InventarioViewModel(
         guardando {
             ajustes.guardarPresupuesto(valor)
             mensaje.value = if (valor == null) "Presupuesto quitado" else "Presupuesto guardado"
+        }
+    }
+
+    /** Cuándo avisar de lo que caduca. */
+    val avisos: StateFlow<ConfigAvisos> get() = ajustes.observarAvisos()
+
+    fun guardarAvisos(config: ConfigAvisos) {
+        guardando {
+            ajustes.guardarAvisos(config)
+            mensaje.value = if (config.activos) "Avisos guardados" else "Avisos desactivados"
         }
     }
 
