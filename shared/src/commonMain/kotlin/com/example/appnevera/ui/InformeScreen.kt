@@ -38,6 +38,7 @@ import com.example.appnevera.domain.gastos.EstadoPresupuesto
 import com.example.appnevera.domain.gastos.estadoPresupuesto
 import com.example.appnevera.domain.gastos.formatearEuros
 import com.example.appnevera.domain.gastos.gastoPorCategoria
+import com.example.appnevera.domain.gastos.importeTiradoDe
 import com.example.appnevera.domain.gastos.mesAnterior
 import com.example.appnevera.domain.gastos.mesSiguiente
 import com.example.appnevera.domain.gastos.resumenDe
@@ -213,6 +214,22 @@ fun InformeScreen(
                             color = c.muted,
                             fontSize = 14.sp,
                         )
+                        val euros = retiradas.importeTiradoDe(anio, mes, lineasCompra)
+                        if (euros != null && euros.importe > 0.0) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Tirado: ~${formatearEuros(euros.importe)}",
+                                color = c.warn,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Estimado con los precios de tus tickets" +
+                                    if (euros.sinPrecio > 0) " · ${euros.sinPrecio} de ${euros.totalTiradas} sin precio" else "",
+                                color = c.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
                 }
 
