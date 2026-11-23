@@ -109,6 +109,6 @@ class InventarioViewModelAltaManualTest {
     @Test
     fun laCategoriaSeSugiereAPartirDelNombre() {
         assertEquals(Categoria.LACTEOS, ParserTicket.categoriaDe("Yogur natural"))
-        assertEquals(null, ParserTicket.categoriaDe("Pan de pueblo"))
+        assertEquals(null, ParserTicket.categoriaDe("Papel de cocina"))
     }
 }
