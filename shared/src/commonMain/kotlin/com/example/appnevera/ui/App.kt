@@ -276,6 +276,12 @@ private fun BarraNavegacion(
     onInforme: () -> Unit,
 ) {
     val c = Nevera.colores
+    // Cuatro pestañas en una fila no admiten letra muy grande: se limita al 130 % para que no se corten
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides
+            androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.3f)),
+    ) {
     Column(Modifier.fillMaxWidth().background(c.surface)) {
         HorizontalDivider(color = c.line)
         Row(
@@ -297,6 +303,7 @@ private fun BarraNavegacion(
                 Text("€", color = color, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
+    }
     }
 }
 
@@ -324,7 +331,15 @@ private fun ItemNavegacion(
         ) {
             icono(color)
         }
-        Text(texto, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(
+            texto,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 
