@@ -383,6 +383,8 @@ alter table public.ajustes add column if not exists aviso_hora smallint not null
 alter table public.ajustes add column if not exists aviso_dias smallint[] not null default '{1,2,3,4,5,6,7}';
 -- Recetas escritas por el usuario (lista de {nombre, minutos, ingredientes[], pasos[]})
 alter table public.ajustes add column if not exists recetas_propias jsonb not null default '[]'::jsonb;
+-- Plan de comidas de la semana: {"1": "Tortilla de patatas", ...} (1 = lunes ... 7 = domingo)
+alter table public.ajustes add column if not exists plan_semanal jsonb not null default '{}'::jsonb;
 -- Nombres de las recetas favoritas
 alter table public.ajustes add column if not exists recetas_favoritas jsonb not null default '[]'::jsonb;
 

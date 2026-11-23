@@ -3,6 +3,7 @@ package com.example.appnevera.data
 import com.example.appnevera.domain.avisos.ConfigAvisos
 import com.example.appnevera.domain.model.Ubicacion
 import com.example.appnevera.domain.recetas.RecetaPropia
+import com.example.appnevera.domain.recetas.planNormalizado
 import com.example.appnevera.domain.repository.AjustesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,9 @@ class AjustesRepositoryEnMemoria(
     recetasFavoritas: List<String> = emptyList(),
     avisos: ConfigAvisos = ConfigAvisos(),
     recetasPropias: List<RecetaPropia> = emptyList(),
+    plan: Map<Int, String> = emptyMap(),
 ) : AjustesRepository {
+    private val planSemana = MutableStateFlow(plan)
     private val propias = MutableStateFlow(recetasPropias)
     private val horario = MutableStateFlow(avisos)
     private val favoritas = MutableStateFlow(recetasFavoritas)
@@ -35,6 +38,12 @@ class AjustesRepositoryEnMemoria(
 
     override suspend fun guardarRecetasPropias(recetas: List<RecetaPropia>) {
         propias.value = recetas
+    }
+
+    override fun observarPlan(): StateFlow<Map<Int, String>> = planSemana
+
+    override suspend fun guardarPlan(plan: Map<Int, String>) {
+        planSemana.value = planNormalizado(plan)
     }
 
     override fun observarAvisos(): StateFlow<ConfigAvisos> = horario

@@ -1,6 +1,8 @@
 package com.example.appnevera.ui
 
 import androidx.compose.foundation.background
+import com.example.appnevera.domain.recetas.DIAS_SEMANA
+import androidx.compose.foundation.layout.width
 import com.example.appnevera.domain.recetas.recetaPropiaDeFormulario
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +54,9 @@ fun RecetasScreen(
     propias: List<RecetaPropia>,
     onGuardarPropia: (RecetaPropia) -> Unit,
     onEliminarPropia: (String) -> Unit,
+    plan: Map<Int, String>,
+    onPlanificar: (Int, String?) -> Unit,
+    onAnadirPlan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Nevera.colores
@@ -68,10 +73,28 @@ fun RecetasScreen(
     }
     // Las favoritas y las propias ya salen arriba: no se repiten en la lista de sugerencias
     val sugeridasSinFavoritas = sugeridas.filter { it.receta.nombre !in estado.recetasFavoritas }
+    var eligiendoDia by remember { mutableStateOf<Int?>(null) }
     var creando by remember { mutableStateOf(false) }
     var eliminando by remember { mutableStateOf<String?>(null) }
     var abierta by remember { mutableStateOf<String?>(null) }
     var cocinando by remember { mutableStateOf<RecetaSugerida?>(null) }
+
+    eligiendoDia?.let { dia ->
+        val nombres = remember(propias) { CATALOGO_RECETAS.map { it.nombre } + propias.map { it.nombre } }
+        AlertDialog(
+            onDismissRequest = { eligiendoDia = null },
+            title = { Text("${DIAS_SEMANA[dia - 1]}: ¿qué cocinas?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    nombres.forEach { n ->
+                        TextButton(onClick = { onPlanificar(dia, n); eligiendoDia = null }) { Text(n) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { onPlanificar(dia, null); eligiendoDia = null }) { Text("Dejar libre") } },
+            dismissButton = { TextButton(onClick = { eligiendoDia = null }) { Text("Cancelar") } },
+        )
+    }
 
     if (creando) {
         DialogoReceta(
@@ -127,6 +150,35 @@ fun RecetasScreen(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(CircleShape).background(c.soft).clickable { creando = true }.padding(horizontal = 14.dp, vertical = 10.dp),
             )
+        }
+        item {
+            Column(Modifier.fillMaxWidth().tarjeta().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Plan de la semana", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                DIAS_SEMANA.forEachIndexed { i, nombreDia ->
+                    val dia = i + 1
+                    Row(
+                        Modifier.fillMaxWidth().clip(CircleShape).clickable { eligiendoDia = dia }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(nombreDia, color = c.muted, fontSize = 13.sp, modifier = Modifier.width(96.dp))
+                        Text(
+                            plan[dia] ?: "＋ Elegir receta",
+                            color = if (plan[dia] != null) c.ink else c.brand,
+                            fontSize = 14.sp,
+                            fontWeight = if (plan[dia] != null) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+                if (plan.isNotEmpty()) {
+                    Text(
+                        text = "Añadir a la compra lo que falta del plan",
+                        color = c.brand,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp).clip(CircleShape).background(c.soft).clickable(onClick = onAnadirPlan).padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
         if (mias.isNotEmpty()) {
             item { Text("Mis recetas", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
