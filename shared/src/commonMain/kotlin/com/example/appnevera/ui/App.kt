@@ -89,6 +89,8 @@ fun App(
     config: SupabaseConfig? = null,
     almacenSesion: AlmacenSesion? = null,
     alIniciarSesion: (suspend (tokenSesion: suspend () -> String?) -> Unit)? = null,
+    /** Se ejecuta justo antes de cerrar sesión, con el token de acceso aún válido (para dar de baja el dispositivo). */
+    alCerrarSesion: (suspend (tokenSesion: String?) -> Unit)? = null,
     preferencias: AlmacenPreferencias? = null,
 ) {
     val prefs = remember(preferencias) { Preferencias(preferencias ?: AlmacenPreferenciasEnMemoria()) }
@@ -132,7 +134,12 @@ fun App(
                     ajustes = AjustesRepositorySupabase(cliente),
                 )
             }
-            NeveraApp(viewModel, prefs, email = usuario.email, onCerrarSesion = { scope.launch { auth.cerrarSesion() } })
+            NeveraApp(viewModel, prefs, email = usuario.email, onCerrarSesion = {
+                scope.launch {
+                    runCatching { alCerrarSesion?.invoke(auth.tokenActual()) }
+                    auth.cerrarSesion()
+                }
+            })
         }
     }
 }

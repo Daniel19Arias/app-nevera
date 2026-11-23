@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
                     val acceso = tokenSesion() ?: return@App
                     withContext(Dispatchers.IO) { registrarTokenPendiente(applicationContext, acceso) }
                 },
+                alCerrarSesion = { acceso ->
+                    if (acceso != null) withContext(Dispatchers.IO) { borrarTokenRegistrado(applicationContext, acceso) }
+                },
             )
         }
     }

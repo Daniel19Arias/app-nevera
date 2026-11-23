@@ -143,6 +143,14 @@ $$;
 revoke execute on function public.registrar_token(text) from public, anon;
 grant  execute on function public.registrar_token(text) to authenticated;
 
+-- Al cerrar sesión la app da de baja su token para no seguir recibiendo avisos.
+create or replace function public.borrar_token(t text)
+returns void language sql security definer set search_path to 'public' as $$
+    delete from public.device_tokens where token = t
+$$;
+revoke execute on function public.borrar_token(text) from public, anon;
+grant  execute on function public.borrar_token(text) to authenticated;
+
 -- Clave privada (p. ej. 'informe_clave'). Sin políticas: no es accesible desde la API.
 create table if not exists public.config_privada (
     clave  text primary key,

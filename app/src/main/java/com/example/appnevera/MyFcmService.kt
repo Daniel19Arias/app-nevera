@@ -49,16 +49,11 @@ fun guardarTokenPendiente(context: Context, token: String) {
         .edit().putString(CLAVE_PENDIENTE, token).apply()
 }
 
-/**
- * Registra en Supabase (RPC registrar_token) el token pendiente con el token de sesión del
- * usuario. Bloquea: llamar desde un hilo de fondo. Si no hay token pendiente o falla, no hace nada.
- */
-fun registrarTokenPendiente(context: Context, accessToken: String) {
+/** Llama a un RPC de Supabase con el token del dispositivo. Bloquea: usar en hilo de fondo. */
+private fun llamarRpcToken(rpc: String, token: String, accessToken: String) {
     if (!BuildConfig.SUPABASE_URL.startsWith("https://") || BuildConfig.SUPABASE_KEY.isBlank()) return
-    val token = context.applicationContext.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
-        .getString(CLAVE_PENDIENTE, null) ?: return
     runCatching {
-        val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/registrar_token")
+        val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/rpc/" + rpc)
         val c = url.openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 10000
@@ -70,9 +65,23 @@ fun registrarTokenPendiente(context: Context, accessToken: String) {
             c.doOutput = true
             c.outputStream.use { it.write(org.json.JSONObject().put("t", token).toString().toByteArray()) }
             val code = c.responseCode
-            if (code !in 200..299 && BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "device_tokens HTTP $code")
+            if (code !in 200..299 && BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "$rpc HTTP $code")
         } finally {
             c.disconnect()
         }
     }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("FCM_TOKEN", "error") }
+}
+
+/** Registra en Supabase el token pendiente con el token de sesión del usuario. */
+fun registrarTokenPendiente(context: Context, accessToken: String) {
+    val token = context.applicationContext.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
+        .getString(CLAVE_PENDIENTE, null) ?: return
+    llamarRpcToken("registrar_token", token, accessToken)
+}
+
+/** Da de baja este dispositivo de los avisos (al cerrar sesión), para que no lleguen a quien ya no lo usa. */
+fun borrarTokenRegistrado(context: Context, accessToken: String) {
+    val token = context.applicationContext.getSharedPreferences(PREFS_FCM, Context.MODE_PRIVATE)
+        .getString(CLAVE_PENDIENTE, null) ?: return
+    llamarRpcToken("borrar_token", token, accessToken)
 }
