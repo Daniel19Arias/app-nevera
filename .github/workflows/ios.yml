@@ -1,0 +1,73 @@
+name: iOS (.ipa sin firmar)
+
+# Compila la app para iPhone SIN firmar y deja un .ipa como artefacto. Se firma e instala con
+# Sideloadly (Apple ID gratuito; ver docs/ios-sideloadly.md). Es manual para gastar pocos minutos:
+# en repositorios privados los minutos de macOS cuentan x10 de los 2000 gratuitos al mes.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/ios.yml"
+      - "iosApp/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Compilar .ipa
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+    steps:
+      - name: Comprobar secretos
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Faltan los secretos SUPABASE_URL y/o SUPABASE_KEY"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      # gradle/gradle-daemon-jvm.properties exige JDK 25.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Licencias del SDK de Android (Gradle configura también el módulo Android)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Generar el proyecto de Xcode
+        working-directory: iosApp
+        run: xcodegen generate
+      - name: Compilar sin firmar
+        working-directory: iosApp
+        run: |
+          xcodebuild -project iosApp.xcodeproj -scheme iosApp \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SUPABASE_URL="$SUPABASE_URL" SUPABASE_KEY="$SUPABASE_KEY" \
+            build
+      - name: Empaquetar el .ipa
+        working-directory: iosApp
+        run: |
+          app=$(find build/Build/Products -maxdepth 2 -name "iosApp.app" | head -1)
+          test -n "$app"
+          rm -rf Payload Frescor.ipa
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry Frescor.ipa Payload
+          ls -l Frescor.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frescor-ipa-sin-firmar
+          path: iosApp/Frescor.ipa
+          retention-days: 14
+          if-no-files-found: error
