@@ -56,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.appnevera.data.CompraRepositoryEnMemoria
 import com.example.appnevera.data.GastoRepositoryEnMemoria
 import com.example.appnevera.data.supabase.GastoRepositorySupabase
@@ -108,7 +107,7 @@ fun App(
     }
     NeveraTheme(oscuro = oscuro) {
         if (config == null) {
-            val viewModel = viewModel {
+            val viewModel = rememberViewModel {
                 InventarioViewModel(
                     repositorio = InventarioRepositoryEnMemoria(alimentosDemo(fechaDeHoy())),
                     remoto = OpenFoodFactsApi(),
@@ -130,7 +129,7 @@ fun App(
         } else {
             LaunchedEffect(usuario.email) { alIniciarSesion?.invoke(auth::tokenActual) }
             // Un ViewModel por usuario: al cerrar sesión no queda ningún dato en memoria.
-            val viewModel = viewModel(key = usuario.email) {
+            val viewModel = rememberViewModel(clave = usuario.email) {
                 val cliente = crearSupabaseClient(config, token = auth::tokenActual)
                 InventarioViewModel(
                     repositorio = InventarioRepositorySupabase(cliente),
