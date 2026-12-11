@@ -1,0 +1,48 @@
+# Proyecto de Xcode generado con XcodeGen (no hace falta un Mac para crearlo): `xcodegen generate`.
+# El flujo .github/workflows/ios.yml lo usa para compilar un .ipa SIN firmar que se firma luego con Sideloadly.
+name: iosApp
+options:
+  bundleIdPrefix: com.example.appnevera
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  iosApp:
+    type: application
+    platform: iOS
+    sources:
+      - iosApp
+    info:
+      path: iosApp/Info.plist
+      properties:
+        CFBundleDisplayName: Frescor
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: Para escanear códigos de barras, tickets y fechas
+        # Los rellena el flujo con los secretos (ver .github/workflows/ios.yml)
+        SUPABASE_URL: $(SUPABASE_URL)
+        SUPABASE_KEY: $(SUPABASE_KEY)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.appnevera.ios
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SUPABASE_URL: ""
+        SUPABASE_KEY: ""
+        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS: -framework Shared
+    preBuildScripts:
+      - name: Compilar el código compartido (Kotlin)
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
