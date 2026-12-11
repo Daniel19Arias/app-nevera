@@ -5,17 +5,13 @@ name: iOS (.ipa sin firmar)
 # en repositorios privados los minutos de macOS cuentan x10 de los 2000 gratuitos al mes.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/ios.yml"
-      - "iosApp/**"
 
 permissions:
   contents: read
 
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ipa:
